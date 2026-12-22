@@ -75,7 +75,7 @@ const placeLabel = p => str(p.name).split(',')[0].trim() || str(p.name).trim() |
 const placeText = p => (p.url ? [str(p.name).trim(), p.url].filter(Boolean).join(' ') : str(p.name));
 // 길찾기에 넣을 이름. 짧은 공유 링크는 이름을 알 수 없어 ''.
 function placeStop(p, city) {
-  if (p.url) { const n = nameFromUrl(p.url); return n.replace(/\|/g, ' '); }
+  if (p.url) { const n = nameFromUrl(p.url) || (str(p.name).trim() && placeQuery(p.name, city)); return n.replace(/\|/g, ' '); }
   return placeQuery(p.name, city).replace(/\|/g, ' ');
 }
 // 하루 동선 → { segs:[{url, stops}], skipped, stops }
@@ -113,7 +113,7 @@ function orderAt(list, i) {
 const daySummary = (day, items) => str(day.summary).trim() || items.map(i => str(i.title).trim()).filter(Boolean).slice(0, 4).join(' · ');
 
 // ---------- 구글 내 지도(My Maps)용 CSV: 장소 하나에 한 줄 ----------
-function mapRows(days, items, lodging) {
+function mapRows(days, items, lodging, saved = []) {
   const M = new Map(); let skipped = 0;
   const add = (p, city, date, time, memo) => {
     const name = str(p.name).trim() || (p.url ? nameFromUrl(p.url) : '');
@@ -125,6 +125,7 @@ function mapRows(days, items, lodging) {
   };
   for (const d of days) for (const it of items.filter(x => x.day === d.id)) for (const p of placesOf(it)) add(p, d.city, mmdd(d.date), str(it.time).trim(), [str(it.title), str(it.note)].map(x => x.trim()).filter(Boolean).join(' - '));
   for (const l of lodging) for (const p of placesOf(l)) add(p, l.city, str(l.checkin).split('(')[0].trim(), '', ['숙소', str(l.name), str(l.nights)].map(x => x.trim()).filter(Boolean).join(' '));
+  for (const s of saved) if (savedQ(s)) add({ name: savedQ(s) }, s.city, '', '', ['저장한 장소', str(s.note)].map(x => x.trim()).filter(Boolean).join(' - '));
   return { rows: [...M.values()].map(r => [r.name, r.at, r.date.join(', '), r.time.join(', '), r.town, r.memo.join(' / ')]), skipped };
 }
 // 엑셀이 수식으로 읽을 수 있는 첫 글자는 작은따옴표로 막는다
@@ -135,4 +136,29 @@ const toCsv = rows => '\ufeff' + [['이름', '위치', '날짜', '시간', '도�
 function sections(tables) {
   const G = []; for (const t of tables.filter(t => t.view === 'money')) { const name = str(t.sec) || '요금·이동', g = G.find(x => x.name === name); g ? g.t.push(t) : G.push({ name, city: t.secCity, t: [t] }); }
   return G;
+}
+
+// ---------- 저장한 장소: {name, addr, city, url, note, addedAt, addedBy} ----------
+const savedQ = s => { const n = str(s.name).trim(), a = str(s.addr).trim(); return n && a ? `${n}, ${a}` : n ? placeQuery(n, s.city) : a; };
+const savedLink = s => okMapUrl(s.url) || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(savedQ(s));
+const plain = v => str(v).normalize('NFC').toLowerCase().replace(/[\s,.·'’()-]+/g, '');
+const savedDup = (list, s) => list.find(x => (s.url && x.url === s.url) || (plain(s.name) && plain(x.name) === plain(s.name) && (!s.addr || !x.addr || plain(x.addr) === plain(s.addr))));
+function guessCity(text) { const t = str(text).toLowerCase(); return cityKeys().find(k => CITY[k].q && (t.includes(CITY[k].q.toLowerCase()) || CITY[k].near.some(n => t.includes(n)))) || ''; }
+const looksAddr = l => /^\d+[\s,-]|\b\d{4,5}\b|,.*\d|\d.*,|(시|군|구|동|로|길)\s*\d|(특별시|광역시|도)\s/.test(l);
+// 구글지도 ‘공유’로 온 글(이름·주소·링크, 순서 무관) → {name, addr, url, note, badUrl}
+function parseShared(title, text, link) {
+  const out = { name: '', addr: '', url: '', note: '', badUrl: false }, raw = [title, text, link].map(v => str(v).normalize('NFC').slice(0, 3000)).join('\n');
+  const rest = raw.replace(/https?:\/\/[^\s<>"]+|(?:www\.)?google\.com\/maps[^\s<>"]*|maps\.(?:google\.com|app\.goo\.gl)[^\s<>"]*|goo\.gl\/maps[^\s<>"]*/gi, m => {
+    const u = m.replace(/[)\].,;'’]+$/, ''), ok = okMapUrl(/^https?:/i.test(u) ? u : 'https://' + u); if (ok) out.url = out.url || ok; else out.badUrl = true; return '\n';
+  });
+  if (/^\s*(javascript|data|vbscript|file|blob|intent)\s*:/im.test(rest) || rest.includes('://')) out.badUrl = true;
+  const seen = new Set(), lines = rest.split(/[\r\n]+/).map(l => l.replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s*[-·–|]\s*(google (maps|지도)|구글 ?지도)\s*$/i, '').replace(/\s+/g, ' ').trim())
+    .filter(l => l && !/^(google (maps|지도)|구글 ?지도)$/i.test(l) && !/:\/\/|^(javascript|data|vbscript|file|blob|intent)\s*:/i.test(l) && !/^[\d.,]+\s*(★|\(|$)/.test(l) && !/^(전화|tel)?[:\s]*\+?[\d\s()-]{7,}$/i.test(l) && !seen.has(l) && seen.add(l));
+  const long = out.url ? nameFromUrl(out.url) : '';
+  let i = lines.findIndex(l => !looksAddr(l)); if (i < 0) i = lines.length ? 0 : -1;
+  if (i >= 0) out.name = lines.splice(i, 1)[0];
+  if (long && !out.name) out.name = long;
+  let addr = lines.filter(looksAddr); const other = lines.filter(l => !looksAddr(l));
+  if (!addr.length) { const m = /^([^,\d][^,]*?)\s*,\s*(.+)$/.exec(out.name); if (m) { out.name = m[1]; addr = [m[2]]; } else if (other.length) addr = [other.shift()]; }
+  out.name = out.name.slice(0, 200); out.addr = addr.join(', ').slice(0, 300); out.note = other.join('\n').slice(0, 1000); return out;
 }

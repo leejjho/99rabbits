@@ -4,10 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- 필요한 곳만 허용: Firebase(gstatic, googleapis, firebaseapp), 구글 로그인(apis.google.com), 구글지도(www.google.com), 글꼴 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data: https://www.google.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://*.firebaseapp.com https://www.google.com; worker-src 'self'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data: https://www.google.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://*.firebaseapp.com https://www.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex,nofollow">
 <title>여행 일정표</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#1f4239">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2315161a'/%3E%3Cpath d='M16 27s8-8 8-14a8 8 0 0 0-16 0c0 6 8 14 8 14z' fill='%23ffd21f'/%3E%3Ccircle cx='16' cy='13' r='3' fill='%2315161a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
@@ -165,13 +168,19 @@ body{padding-bottom:0}nav.tabs{position:static;display:flex;border:0;max-width:1
 .gate{padding-bottom:0}.gate header.top>button,.gate #state,.gate nav.tabs,.gate #banner{display:none}
 .gatebox{min-height:calc(100vh - 60px);display:grid;grid-template-rows:minmax(200px,44vh) auto;background:#1f4239;color:#fff}.gatebox .art svg{display:block;width:100%;height:100%}
 .gatebox .tx{padding:24px 20px 40px;max-width:560px}.gatebox h2{font-size:clamp(32px,9vw,48px);line-height:1.12;font-weight:900;letter-spacing:-.03em;margin-bottom:12px}.gatebox p{margin-bottom:16px}
-.gatebox button{background:rgb(255 255 255/.18);color:#fff;margin:0 8px 8px 0}.gatebox .acc{background:var(--sig);color:#15161a;min-height:52px;padding:0 24px;font-size:17px}.gatebox .warn{background:#15161a;padding:14px 16px;margin-bottom:16px;border-radius:6px}#gm{color:#ffd9d4;font-weight:700}#gm:empty{display:none}
+.gatebox button{background:rgb(255 255 255/.18);color:#fff;margin:0 8px 8px 0}.gatebox .acc{background:var(--sig);color:#15161a;min-height:52px;padding:0 24px;font-size:17px}.gatebox .warn{background:#15161a;padding:14px 16px;margin-bottom:16px;border-radius:6px}#jcode{display:block;width:100%;min-height:52px;margin:6px 0 14px;padding:10px 14px;border:0;border-radius:6px;background:#fff;color:#15161a;font-size:16px}#gm{color:#ffd9d4;font-weight:700}#gm:empty{display:none}
 .mbar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 16px;background:var(--bg)}.mbar p{display:flex;gap:8px;align-items:center;flex:1 1 150px;line-height:1.3}.mbar svg.i{color:var(--ct)}.mbar>div{display:flex;gap:6px}.mbar button{padding:0 12px;font-size:15px}.mbar button[aria-pressed=true]{background:var(--c);color:#fff}
 .hero .pic{height:clamp(130px,38vw,240px)}.gm{height:clamp(230px,36vh,320px);background:var(--soft)}.gm iframe{display:block;width:100%;height:100%;border:0}.gm.off{display:grid;place-content:center;padding:20px;text-align:center;color:var(--mut)}.gm.big{height:clamp(320px,60vh,560px)}
 .mlinks{padding:12px 16px 4px}.mlinks .way{display:flex;flex-wrap:wrap;gap:8px}.mlinks small{display:block;font-size:13px;line-height:1.5;color:var(--mut);margin-top:8px}
 #daymap{scroll-margin-top:84px}
 .pin2{display:inline-flex}.pin2 .pin{background:none;font-weight:500}.pin2 .pin:first-child{border-radius:6px 0 0 6px;text-align:left}.pin2 .pin+.pin{border-left:0;border-radius:0 6px 6px 0;padding:0;flex:none;width:46px;justify-content:center}
 @media(min-width:900px){.lc{background:var(--soft)}.lc .hh{position:static}.hero .pic{height:210px}.hero .in{padding:18px 28px 24px}.hero .big b{font-size:96px}.lc #daymap{position:sticky;top:84px}.gm{height:clamp(280px,calc(100vh - 260px),460px)}.gm.big{height:560px}.gatebox{grid-template:none;grid-template-columns:55fr 45fr}.gatebox .art{height:100%;min-height:calc(100vh - 60px)}.gatebox .tx{align-self:center;padding:40px}}
+.svbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px}.svbar button,.svbar .btn{flex:1 1 150px}.svbar .main{background:var(--sig);color:#15161a}
+.svsec .svbar{padding:0 0 14px}.svl{display:grid;gap:10px}.lc .svl{padding:0 16px 16px}
+.sp{border-left:6px solid var(--c);background:var(--soft);padding:12px 12px 12px 14px}.sp h3{font-size:18px;line-height:1.3;font-weight:700}.sp p{font-size:14px;color:var(--mut);white-space:pre-line}.sp .nt{font-size:15px;color:var(--ink)}
+.sp .ac{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.sp .ac button,.sp .ac .btn{background:var(--bg);padding:0 12px;font-size:15px}.sp .ac .ic{padding:0}
+.warnbox{background:var(--sig);color:#15161a;border-radius:6px;padding:10px 12px;font-size:15px}
+@media(min-width:760px){.svsec .svl{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <style id="citycss"></style>
 </head>
