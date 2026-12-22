@@ -1,10 +1,11 @@
 // 데이터 계층: Firebase 로그인 + Firestore. 화면 코드는 Firebase를 직접 부르지 않는다.
-// 모든 문서는 trip/main/{모음}/{문서} 아래에 있고, 보안 규칙이 trip/** 전체를 지킨다.
-const COLS = ['meta', 'days', 'items', 'lodging', 'tables', 'rows', 'checks', 'maps', 'saved'];
+// 여행 하나 = trip/{여행} 문서(이름·날짜·도시 요약) + 그 아래 {모음}/{문서}. 보안 규칙이 trip/** 전체를 지킨다.
+// 구독은 여행 목록과 지금 연 여행만 한다
+const COLS = ['meta', 'days', 'items', 'lodging', 'tables', 'rows', 'checks', 'maps', 'saved', 'folders'];
 window.Store = (() => {
-const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/', ROOT = 'trip/main';
-let A, U, F, auth, fs, H, subs = [], sent = 0; const local = new Set(), pics = new Map();
-const at = p => F.doc(fs, `${ROOT}/${p}`);
+const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/', MAIN = 'main';
+let A, U, F, auth, fs, H, subs = [], listSub = null, sent = 0, tid = '', ROOT = '', code = ''; const local = new Set(), pics = new Map();
+const at = (p, t = tid) => F.doc(fs, p ? `trip/${t}/${p}` : `trip/${t}`), colOf = (c, t) => F.collection(fs, `trip/${t}/${c}`);
 // ---------- 초대 코드: 이 탭에만 잠깐 두고, 멤버가 되면 지운다. 화면이나 기록에 남기지 않는다 ----------
 const KEY = 'join'; let held = '', seq = 0, retries = 0;
 try { held = sessionStorage.getItem(KEY) || ''; } catch {}
@@ -23,15 +24,15 @@ async function start(handlers) {
     // 이 기기에 사본을 남겨 인터넷이 없어도 보고 고칠 수 있게 한다 (여러 탭 동시 사용 포함)
     fs = F.initializeFirestore(app, { ignoreUndefinedProperties: true, localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager(), cacheSizeBytes: F.CACHE_SIZE_UNLIMITED }) });
   } catch (e) { console.error(e); return H.state('sdkfail'); }
-  U.onAuthStateChanged(auth, u => { retries = 0; if (u) return enter(); seq++; stop(); H.state('out'); });
+  U.onAuthStateChanged(auth, u => { retries = 0; code = ''; if (u) return enter(); seq++; stopAll(); H.state('out'); });
 }
 const who = () => ({ email: auth.currentUser?.email || '' });
 const limit = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no({ code: 'unavailable' }), ms))]);
 // 멤버인지 확인하고, 아니면 초대 코드로 멤버가 된 다음에 구독한다
 async function enter(fresh) {
-  const u = auth.currentUser, me = ++seq; stop(); if (!u) return H.state('out');
+  const u = auth.currentUser, me = ++seq; stopAll(); if (!u) return H.state('out');
   const ref = F.doc(fs, 'members/' + u.uid), gone = () => me !== seq;
-  const go = () => { hold(''); H.state('in', who()); listen(); };
+  const go = () => { hold(''); H.state('in', who()); watch(); if (tid) listen(); myCode(); };
   // 전에 확인한 멤버는 인터넷이 없어도 바로 연다. 그사이 빠졌다면 서버가 구독을 거절해 여기로 다시 온다
   if (!fresh) { let c = null; try { c = await F.getDocFromCache(ref); } catch {} if (gone()) return; if (c?.exists() && !c.metadata?.hasPendingWrites) return go(); }
   H.state('checking', who());
@@ -55,11 +56,19 @@ function join(text) { const c = codeOf(text); if (!c) return false; hold(c); ret
 function retry() { retries = 0; return enter(true); }
 // 방금 가입한 뒤 서버에 반영되기 전일 수 있으니 몇 번 다시 확인하고, 그래도 막히면 알린다
 function refused(code) {
-  stop(); if (code !== 'permission-denied') return H.state('broken', who());
+  stopAll(); if (code !== 'permission-denied') return H.state('broken', who());
   if (retries >= 3) return H.state('denied', who());
   const me = seq; H.state('checking', who()); setTimeout(() => { if (me === seq) enter(true); }, 700 * 2 ** retries++);
 }
 function stop() { subs.forEach(f => f()); subs = []; local.clear(); }
+function stopAll() { stop(); listSub?.(); listSub = null; }
+// 여행 목록: 여행마다 문서 하나라 가볍다
+function watch() {
+  listSub?.(); listSub = F.onSnapshot(F.collection(fs, 'trip'), { includeMetadataChanges: true }, s => {
+    const m = new Map(); s.docs.forEach(d => m.set(d.id, d.data())); if (!s.metadata.fromCache) retries = 0; H.trips(m, s.metadata.fromCache);
+  }, e => refused(e.code));
+}
+function open(t) { if (t !== tid) { stop(); for (const p of pics.values()) p.then(x => x && URL.revokeObjectURL(x.url)); pics.clear(); } tid = t; ROOT = `trip/${t}`; if (t && listSub) listen(); else stop(); }
 function listen() {
   stop();
   for (const c of COLS) subs.push(F.onSnapshot(F.collection(fs, `${ROOT}/${c}`), { includeMetadataChanges: true }, s => {
@@ -71,36 +80,58 @@ function listen() {
 }
 const signIn = () => { const p = new U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return U.signInWithPopup(auth, p); };
 async function signOut() { // 이 기기에 남은 일정 사본까지 지운다
-  seq++; stop(); hold(''); await U.signOut(auth);
+  seq++; stopAll(); hold(''); code = ''; await U.signOut(auth);
   try { await F.terminate(fs); await F.clearIndexedDbPersistence(fs); } catch (e) { console.warn(e); }
 }
 // 쓰기는 이 기기에 바로 반영되고, 인터넷이 없으면 보관했다가 연결될 때 보낸다
-function write(path, op, data) {
-  sent++;
-  const p = op === 'set' ? F.setDoc(at(path), data) : op === 'update' ? F.updateDoc(at(path), data) : F.deleteDoc(at(path));
-  p.catch(e => H.fail(path, op, data, e.code || 'unknown')).finally(() => { sent--; H.pending(); });
+function write(path, op, data, t = tid) {
+  sent++; const ref = at(path, t);
+  const p = op === 'set' ? F.setDoc(ref, data) : op === 'update' ? F.updateDoc(ref, data) : F.deleteDoc(ref);
+  p.catch(e => H.fail(path, op, data, e.code || 'unknown', t)).finally(() => { sent--; H.pending(); });
 }
 // 여러 문서를 묶어 저장 (불러오기·초기화). 서버 확인까지 기다린다.
 // 보안 규칙이 문서마다 멤버인지 조회하고, 묶음 하나의 조회 한도가 20번이라 20개씩 보낸다
-async function commit(ops, note) {
+async function commit(ops, note = () => {}, t = tid) {
   for (let i = 0; i < ops.length; i += 20) {
-    const b = F.writeBatch(fs); for (const [p, data] of ops.slice(i, i + 20)) data ? b.set(at(p), data) : b.delete(at(p));
+    const b = F.writeBatch(fs); for (const [p, data] of ops.slice(i, i + 20)) data ? b.set(at(p, t), data) : b.delete(at(p, t));
     await b.commit(); note(Math.min(i + 20, ops.length), ops.length);
   }
 }
-const saveImage = im => F.setDoc(at('images/' + im.id), { type: im.type, data: im.data }).then(() => pics.delete(im.id));
+const saveImage = (im, t = tid) => F.setDoc(at('images/' + im.id, t), { type: im.type, data: im.data }).then(() => { if (t === tid) pics.delete(im.id); });
+const nameImage = (id, hash) => F.setDoc(at('meta/images'), { names: { [id]: hash } }, { merge: true });
+const dropImage = id => { pics.delete(id); return Promise.all([F.deleteDoc(at('images/' + id)), F.setDoc(at('meta/images'), { names: { [id]: F.deleteField() } }, { merge: true })]); };
+// 한 여행의 모음 하나를 한 번만 읽는다 (구독하지 않음)
+async function readCol(c, t, cache) { const s = await (cache ? F.getDocsFromCache : F.getDocsFromServer)(colOf(c, t)); return new Map(s.docs.map(d => [d.id, d.data()])); }
+// 장소를 다른 여행으로: 두 쪽이 함께 바뀐다
+async function move(path, data, from, to) { const b = F.writeBatch(fs); b.set(at(path, to), data); b.delete(at(path, from)); await b.commit(); }
+// 여행 하나를 통째로 지운다. 목록 문서는 맨 마지막이라, 중간에 끊겨도 다시 지울 수 있다
+async function removeTrip(t, note = () => {}) {
+  if (!/^[a-z0-9]{1,20}$/i.test(t)) throw Error('trip id'); let n = 0; const wipe = async paths => { if (paths.length) await commit(paths.map(p => [p, null]), () => {}, t); note(n += paths.length); };
+  const names = (await readCol('meta', t)).get('images')?.names || {}; await wipe(Object.keys(names).filter(k => /^[\w-]{1,60}$/.test(k)).map(k => 'images/' + k));
+  for (const c of ['images', ...COLS.filter(c => c !== 'meta'), 'meta']) await wipe([...(await readCol(c, t)).keys()].map(k => `${c}/${k}`));
+  await F.deleteDoc(at('', t));
+}
+// 없을 때만 만든다 (두 사람이 동시에 열어도 한 번)
+const ensureTrip = (t, data) => F.runTransaction(fs, async x => { const d = await x.get(at('', t)); if (!d.exists()) x.set(at('', t), data); });
+// 초대 링크: 내 멤버 문서에 있는 코드로 만든다. 코드는 이 안에만 둔다
+async function myCode() {
+  const u = auth.currentUser; if (!u || code) return; const ref = F.doc(fs, 'members/' + u.uid); let s = null;
+  try { s = await F.getDocFromCache(ref); } catch {} if (!s?.data?.()?.code && navigator.onLine !== false) try { s = await limit(F.getDocFromServer(ref), 10000); } catch {}
+  if (auth.currentUser === u) { code = codeOf(s?.data?.()?.code); if (code) H.pending(); }
+}
+const invite = () => (code ? location.origin + location.pathname.replace(/index\.html$/, '') + '#join=' + code : '');
 // 사진 한 장: 기기에 있으면 그대로, 없으면 한 번만 내려받는다 → {url, bytes} 또는 null
 function image(id) {
   if (!pics.has(id)) pics.set(id, (async () => {
-    let s = null; try { s = await F.getDocFromCache(at('images/' + id)); } catch {}
-    if (!s?.exists()) s = await F.getDoc(at('images/' + id));
+    const ref = at('images/' + id); let s = null; try { s = await F.getDocFromCache(ref); } catch {}
+    if (!s?.exists()) s = await F.getDoc(ref);
     if (!s.exists()) throw Error('no image'); const d = s.data();
     if (!/^image\/(jpeg|png|webp)$/.test(d.type)) throw Error('type');
     const raw = atob(d.data), bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    return { bytes, url: URL.createObjectURL(new Blob([bytes], { type: d.type })) };
+    return { bytes, type: d.type, data: d.data, url: URL.createObjectURL(new Blob([bytes], { type: d.type })) };
   })().catch(() => { pics.delete(id); return null; }));
   return pics.get(id);
 }
 const myName = () => String(auth?.currentUser?.displayName || '').trim().slice(0, 40);
-return { start, myName, join, codeOf, hold, held: () => held, retry, signIn, signOut, write, commit, saveImage, image, pending };
+return { start, myName, join, codeOf, hold, held: () => held, retry, signIn, signOut, write, commit, saveImage, nameImage, dropImage, image, pending, open, readCol, move, removeTrip, ensureTrip, invite, myCode, MAIN };
 })();

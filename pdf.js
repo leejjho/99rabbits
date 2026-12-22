@@ -132,7 +132,7 @@ function frame(title, sub, rgb, sec) {
 function footers(name) {
   const n = secs.length;
   secs.forEach((s, i) => { doc.setPage(i + 1); doc.setDrawColor(...RULE); doc.setLineWidth(0.2); doc.line(MX, 200, PW - MX, 200);
-    drawLine(lay([{ t: s.sec, s: 10, b: true, c: s.rgb }, { t: '   ' + name, s: 10, c: MUT }], 230)[0], MX, 201.5); drawLine(lay([{ t: `${i + 1} / ${n}`, s: 10, c: MUT }], 40)[0], PW - MX - 40, 201.5, 'r', 40); });
+    drawLine(lay([{ t: s.sec, s: 10, b: true, c: s.rgb }, { t: '   ' + name, s: 10, c: MUT }], 205)[0], MX, 201.5); drawLine(lay([{ t: `99 RABBITS  ·  ${i + 1} / ${n}`, s: 10, c: MUT }], 60)[0], PW - MX - 60, 201.5, 'r', 60); });
 }
 const rule = (rgb = RULE, lw = 0.15) => (w => (x, y, h) => { doc.setDrawColor(...rgb); doc.setLineWidth(lw); doc.line(x, y + h, x + w, y + h); });
 const tag = s => ({ t: '확인 필요', s, b: true, c: INK, bg: YEL, nb: true });
@@ -221,7 +221,7 @@ async function build(D, opt, say) {
   { const keys = D.tables.filter(t => t.view === 'plan'), side = 78, tw = PW - MX * 2 - side - GAP;
     const mk = k => { const S = 10.6 * k, H = ['날짜', '도시', '주요 일정', '숙소'], X = [0, 21 * k, 41 * k, tw - 38 * k], W = X.map((x, i) => (X[i + 1] ?? tw) - x);
       const hd = row(H.map((t, i) => ({ x: X[i] + 1.5, w: W[i] - 3, L: lay([{ t, s: 10, b: true, c: MUT }], W[i] - 3) })), { deco: rule(INK, 0.6)(tw) });
-      return [{ head: hd, gap: 6, rows: (D.days.length ? D.days : []).map(d => { const c = cityOf(d.city), dt = dateOf(d.date); return row([[{ t: dt ? `${dt.m}/${dt.day} ${dt.w}` : '–', s: S * 1.1, b: true, c: c.rgb }], [{ t: c.ko, s: S, b: true, c: c.rgb }], [{ t: daySummary(d, by(d)) || '일정 없음', s: S }, ...(d.flag ? [{ t: '  ', s: S }, tag(10)] : [])], [{ t: str(d.stay) || '–', s: S }]].map((r, i) => ({ x: X[i] + (i ? 1.5 : 3.5), w: W[i] - (i ? 3 : 4), L: lay(r, W[i] - (i ? 3 : 4)) })), { pt: 1.55 * k, pb: 1.55 * k, deco: (x, y, h) => { doc.setFillColor(...c.rgb); doc.rect(x, y, 1.6, h, 'F'); rule()(tw)(x, y, h); } }); }) }]; };
+      return [{ head: hd, gap: 6, rows: (D.days.length ? D.days : []).map(d => { const c = cityOf(d.city), dt = dateOf(d.date); return row([[{ t: dt ? `${dt.m}/${dt.day} ${dt.w}` : '–', s: S * 1.1, b: true, c: c.rgb }], [{ t: clean(c.ko) || '–', s: S, b: true, c: c.rgb }], [{ t: daySummary(d, by(d)) || '일정 없음', s: S }, ...(d.flag ? [{ t: '  ', s: S }, tag(10)] : [])], [{ t: str(d.stay) || '–', s: S }]].map((r, i) => ({ x: X[i] + (i ? 1.5 : 3.5), w: W[i] - (i ? 3 : 4), L: lay(r, W[i] - (i ? 3 : 4)) })), { pt: 1.55 * k, pb: 1.55 * k, deco: (x, y, h) => { doc.setFillColor(...c.rgb); doc.rect(x, y, 1.6, h, 'F'); rule()(tw)(x, y, h); } }); }) }]; };
     const fr = frame(name, [D.meta.dates, D.meta.people].map(clean).filter(Boolean).join('  ·  '), INK, '한눈에 보기'), col = [{ x: MX, w: tw }];
     const sb = keys.map(t => tableBlock({ ...t, city: '' }, rowsOf(t), side, 1.05)), fits = sb.reduce((a, b) => a + blockH(b) + 7, 0) <= FULL;
     let first = true; flow(best(mk, col), c => { fr(c); if (first && fits) { let y = TOP; for (const b of sb) { for (const r of [b.head, ...b.rows]) y += drawRow(r, PW - MX - side, y); y += 7; } } first = false; }, col);
@@ -230,9 +230,9 @@ async function build(D, opt, say) {
   // 2. 날짜별 일정: 도시마다 새 쪽, 한 쪽에 두 단
   const groups = []; for (const [i, d] of D.days.entries()) { const c = !cityOf(d.city).q && groups.length ? groups[groups.length - 1].c : d.city, l = groups[groups.length - 1]; l && l.c === c ? l.d.push([d, i]) : groups.push({ c, d: [[d, i]] }); }
   for (const g of groups) { const c = cityOf(g.c), a = mmdd(g.d[0][0].date), z = mmdd(g.d[g.d.length - 1][0].date);
-    flow(best(k => g.d.map(([d, i]) => dayBlock(d, by(d), i, W2, k)), C2), frame(`${c.ko} 일정`, a === z ? a : `${a} – ${z}`, c.rgb, `${c.ko} 일정`), C2); await tick(); }
+    flow(best(k => g.d.map(([d, i]) => dayBlock(d, by(d), i, W2, k)), C2), frame(`${clean(c.ko)} 일정`.trim(), g.d.length > 1 || a !== z ? `${a} – ${z}` : a, c.rgb, `${clean(c.ko)} 일정`.trim()), C2); await tick(); }
   const known = new Set(D.days.map(d => d.id)), lost = D.items.filter(x => !known.has(x.day));
-  if (lost.length) flow([dayBlock({ title: '날짜가 없어진 일정', city: '' }, lost, null, W2, 1)], frame('날짜 없는 일정', '', INK, '날짜 없는 일정'), C2);
+  if (lost.length) flow([dayBlock({ title: '날짜 미정', city: '' }, lost, null, W2, 1)], frame('날짜 미정', '', INK, '날짜 미정'), C2);
   // 3. 숙소와 체크리스트
   { const g = k => D.checks.filter(x => (GROUPS[x.group] ? x.group : 'ticket') === k), one = k => [checkBlock(GROUPS.confirm, g('confirm'), W2, k, INK, true), ...(D.lodging.length ? [lodgeBlock(D.lodging, W2, k)] : []), ...['ticket', 'train', 'food'].map(x => checkBlock(GROUPS[x], g(x), W2, k, INK))];
     flow(best(one, C2), frame('숙소와 체크리스트', '', INK, '숙소와 체크리스트'), C2); }
@@ -242,10 +242,10 @@ async function build(D, opt, say) {
     for (const g of sections(D.tables)) flow(best(k => g.t.map(t => tableBlock(t, rowsOf(t), W2, k)), C2), frame(g.name, '', cityOf(g.city).q ? cityOf(g.city).rgb : INK, '요금·이동'), C2);
     // 5. 도시별 자료 + 지도
     let k = 0;
-    const MAPS = D.maps; for (const c of cityKeys()) {
-      const R = D.tables.filter(t => t.view === 'ref' && t.city === c), C = CITY[c];
-      if (R.length) flow(best(s => R.map(t => tableBlock(t, rowsOf(t), W2, s)), C2), frame(`${C.ko} 자료`, '', C.rgb, `${C.ko} 자료`), C2);
-      const maps = MAPS.filter(m => m.city === c && !m.part), sub = MAPS.filter(m => m.city === c && m.part);
+    const MAPS = D.maps; const key = x => (Object.hasOwn(CITY, x.city) ? x.city : ''); for (const c of [...cityKeys(), '']) {
+      const R = D.tables.filter(t => t.view === 'ref' && key(t) === c), C = cityOf(c), nm = clean(C.ko) || '그 밖의';
+      if (R.length) flow(best(s => R.map(t => tableBlock(t, rowsOf(t), W2, s)), C2), frame(`${nm} 자료`, '', C.rgb, `${nm} 자료`), C2);
+      const maps = MAPS.filter(m => key(m) === c && !m.part), sub = MAPS.filter(m => key(m) === c && m.part);
       for (const m of maps) { say(`지도 넣는 중 ${++k}/${MAPS.filter(x => !x.part).length}`, 0.5 + 0.42 * k / MAPS.length); await mapPage(m, C, sub, opt.image); await tick(); }
     }
   }
@@ -255,7 +255,7 @@ async function build(D, opt, say) {
 }
 async function mapPage(m, C, sub, image) {
   const pic = await image(m.id), w0 = num(m.w), h0 = num(m.h); m = { ...m, w: w0, h: h0, split: num(m.split) };
-  frame(clean(m.title), clean(m.sub), C.rgb, `${C.ko} 지도`)(false);
+  frame(clean(m.title), clean(m.sub), C.rgb, `${clean(C.ko)} 지도`.trim())(false);
   if (!pic || !(w0 > 0) || !(h0 > 0)) { drawLine(lay([{ t: '사진을 불러오지 못했어요. 인터넷에 연결한 뒤 다시 저장해 주세요.', s: 12, c: MUT }], 200)[0], MX, 40); return; }
   const u = pic.bytes;
   const top = 24, H = BOT + 1 - top, W = PW - MX * 2, whole = Math.min(W / m.w, H / m.h);

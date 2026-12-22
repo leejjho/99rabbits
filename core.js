@@ -1,7 +1,7 @@
 // 화면(app.js)과 PDF(pdf.js)가 같이 쓰는 순수 함수. DOM을 만지지 않는다.
 // 도시 이름·색은 코드에 두지 않고 데이터(meta/config)에서 읽는다.
 let CITY = {}, TOWN = {};
-const NOCITY = { ko: '기타', en: '', q: '', near: [], rgb: [42, 44, 51], color: '#2a2c33', dark: '#f1f1ee', pic: '', order: 99 };
+const NOCITY = { ko: '', en: '', q: '', near: [], rgb: [42, 44, 51], color: '#2a2c33', dark: '#f1f1ee', pic: '', order: 99 };
 const cityOf = c => (Object.hasOwn(CITY, c) ? CITY[c] : NOCITY);
 const cityKeys = () => Object.keys(CITY).sort((a, b) => CITY[a].order - CITY[b].order);
 function setCities(cfg) {
@@ -113,7 +113,7 @@ function orderAt(list, i) {
 const daySummary = (day, items) => str(day.summary).trim() || items.map(i => str(i.title).trim()).filter(Boolean).slice(0, 4).join(' · ');
 
 // ---------- 구글 내 지도(My Maps)용 CSV: 장소 하나에 한 줄 ----------
-function mapRows(days, items, lodging, saved = []) {
+function mapRows(days, items, lodging, saved = [], fold = new Map()) {
   const M = new Map(); let skipped = 0;
   const add = (p, city, date, time, memo) => {
     const name = str(p.name).trim() || (p.url ? nameFromUrl(p.url) : '');
@@ -125,7 +125,7 @@ function mapRows(days, items, lodging, saved = []) {
   };
   for (const d of days) for (const it of items.filter(x => x.day === d.id)) for (const p of placesOf(it)) add(p, d.city, mmdd(d.date), str(it.time).trim(), [str(it.title), str(it.note)].map(x => x.trim()).filter(Boolean).join(' - '));
   for (const l of lodging) for (const p of placesOf(l)) add(p, l.city, str(l.checkin).split('(')[0].trim(), '', ['숙소', str(l.name), str(l.nights)].map(x => x.trim()).filter(Boolean).join(' '));
-  for (const s of saved) if (savedQ(s)) add({ name: savedQ(s) }, s.city, '', '', ['저장한 장소', str(s.note)].map(x => x.trim()).filter(Boolean).join(' - '));
+  for (const s of saved) if (savedQ(s)) add({ name: savedQ(s) }, s.city, '', '', ['저장한 장소' + (str(fold.get(s.folder)?.name) ? ` (${str(fold.get(s.folder).name)})` : ''), str(s.note)].map(x => x.trim()).filter(Boolean).join(' - '));
   return { rows: [...M.values()].map(r => [r.name, r.at, r.date.join(', '), r.time.join(', '), r.town, r.memo.join(' / ')]), skipped };
 }
 // 엑셀이 수식으로 읽을 수 있는 첫 글자는 작은따옴표로 막는다
@@ -138,8 +138,8 @@ function sections(tables) {
   return G;
 }
 
-// ---------- 저장한 장소: {name, addr, city, url, note, addedAt, addedBy} ----------
-const savedQ = s => { const n = str(s.name).trim(), a = str(s.addr).trim(); return n && a ? `${n}, ${a}` : n ? placeQuery(n, s.city) : a; };
+// ---------- 저장한 장소: {name, addr, city, area, url, note, folder, category, addedAt, addedBy} ----------
+const savedQ = s => { const n = str(s.name).trim(), a = str(s.addr).trim(); const g = str(s.area).trim(); return n && a ? `${n}, ${a}` : n && g ? `${n}, ${g}` : n ? placeQuery(n, s.city) : a; };
 const savedLink = s => okMapUrl(s.url) || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(savedQ(s));
 const plain = v => str(v).normalize('NFC').toLowerCase().replace(/[\s,.·'’()-]+/g, '');
 const savedDup = (list, s) => list.find(x => (s.url && x.url === s.url) || (plain(s.name) && plain(x.name) === plain(s.name) && (!s.addr || !x.addr || plain(x.addr) === plain(s.addr))));
@@ -162,3 +162,39 @@ function parseShared(title, text, link) {
   if (!addr.length) { const m = /^([^,\d][^,]*?)\s*,\s*(.+)$/.exec(out.name); if (m) { out.name = m[1]; addr = [m[2]]; } else if (other.length) addr = [other.shift()]; }
   out.name = out.name.slice(0, 200); out.addr = addr.join(', ').slice(0, 300); out.note = other.join('\n').slice(0, 1000); return out;
 }
+
+// ---------- 여행 만들기 ----------
+const PALETTE = ['#1f3c88', '#a81d2a', '#8a5200', '#1b6b3a', '#6a2c91', '#0b6470', '#a3245f', '#7a3b1d', '#3b4a5a', '#5a5a12'];
+const lum = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const blend = (h, to, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - k) + parseInt(to.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+// 흰 글자가 읽히도록 어둡게, 어두운 화면용은 밝게 맞춘다
+function safeColor(h) { h = /^#[0-9a-f]{6}$/i.test(h) ? h.toLowerCase() : PALETTE[0]; while (contrast(h, '#ffffff') < 5) h = blend(h, '#000000', 0.08); return h; }
+function darkOf(h) { while (contrast(h, '#101114') < 7) h = blend(h, '#ffffff', 0.1); return h; }
+const iso = d => `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const addDays = (s, n) => { const d = dateOf(s).d; return iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12)); };
+const diffDays = (a, b) => { const u = s => { const m = str(s).split('-').map(Number); return Date.UTC(m[0], m[1] - 1, m[2]); }; return Math.round((u(b) - u(a)) / 864e5); };
+const goodDate = s => { const d = dateOf(s); return !!d && iso(d.d) === s && d.d.getFullYear() >= 2000 && d.d.getFullYear() < 2100; };
+const dateList = (a, b) => Array.from({ length: Math.min(diffDays(a, b) + 1, 400) }, (_, i) => addDays(a, i));
+function fmtRange(a, b) { const x = dateOf(a), y = dateOf(b); if (!x || !y) return ''; const Y = d => d.d.getFullYear(), one = d => `${Y(d)}. ${d.m}. ${d.day} (${d.w})`; return a === b ? one(x) : `${one(x)} – ${Y(x) === Y(y) ? `${y.m}. ${y.day} (${y.w})` : one(y)}`; }
+// 연속한 날들의 도시 → [{key, start, end}]
+function cityRuns(days) { const R = []; for (const d of days) { const l = R[R.length - 1]; if (!Object.hasOwn(CITY, d.city)) { R.push(null); continue; } l && l.key === d.city && diffDays(l.end, d.date) === 1 ? (l.end = d.date) : R.push({ key: d.city, start: d.date, end: d.date }); } return R.filter(Boolean); }
+// 여행 목록에 보일 요약
+function tripSummary(name, days, cities, extra) {
+  const D = days.filter(d => !d.off && goodDate(d.date)).map(d => d.date).sort(), used = new Set(days.map(d => d.city));
+  return { name: str(name).slice(0, 80) || '여행', start: D[0] || '', end: D[D.length - 1] || '', cities: Object.entries(cities || {}).filter(([k, c]) => used.has(k) && c.q).sort((a, b) => num(a[1].order) - num(b[1].order)).slice(0, 20).map(([, c]) => ({ name: str(c.ko).slice(0, 40), color: safeColor(c.color) })), ...extra };
+}
+// 백업 파일의 문서: Firestore에 넣을 수 있는 모양만 통과
+function cleanDoc(v, deep = 0) {
+  if (v === null || typeof v === 'boolean') return v; if (typeof v === 'string') return v.slice(0, 20000); if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  if (Array.isArray(v)) return deep > 6 ? [] : v.slice(0, 500).filter(x => !Array.isArray(x)).map(x => cleanDoc(x, deep + 1));
+  if (typeof v !== 'object' || deep > 6) return null; const o = {}; for (const [k, x] of Object.entries(v).slice(0, 500)) if (k && k.length <= 80 && !/^__|[\u0000]/.test(k)) o[k] = cleanDoc(x, deep + 1); return o;
+}
+
+// ---------- 좌표 ----------
+const okLL = o => { const a = o?.lat, b = o?.lng; return typeof a === 'number' && typeof b === 'number' && Math.abs(a) <= 85 && Math.abs(b) <= 180 && (a || b) ? [a, b] : null; };
+// 구글지도 긴 주소 속 좌표: 장소 자체(!3d!4d)가 먼저, 없으면 화면 중심(@)
+function coordsFromUrl(u) {
+  if (!okMapUrl(u)) return null; const t = str(u), m = /!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/.exec(t) || /\/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.exec(t); return m ? okLL({ lat: +m[1], lng: +m[2] }) : null;
+}
+const llOf = o => { const a = okLL(o) || (o?.url && coordsFromUrl(o.url)); return a ? { lat: a[0], lng: a[1] } : {}; };

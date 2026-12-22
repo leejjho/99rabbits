@@ -1,5 +1,5 @@
 // 여행 중 인터넷이 없어도 페이지가 열리게 화면 파일만 보관한다. 일정 내용은 여기에 저장하지 않는다.
-const NAME = 'app-3', OWN = ['./', 'config.js', 'core.js', 'map.js', 'store.js', 'app.js', 'pdf.js', 'manifest.json'];
+const NAME = '99r-1', OWN = ['./', 'config.js', 'core.js', 'map.js', 'store.js', 'app.js', 'pdf.js', 'leaflet.js', 'leaflet.css', 'manifest.json', 'icon-192.png'];
 const SDK = ['app', 'auth', 'firestore'].map(n => `https://www.gstatic.com/firebasejs/13.4.0/firebase-${n}.js`);
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(NAME).then(c => Promise.all([c.addAll(OWN), ...SDK.map(u => c.add(u).catch(() => {}))]))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== NAME).map(x => caches.delete(x)))).then(() => clients.claim())));

@@ -1,13 +1,13 @@
 {
-  "name": "여행 일정표",
-  "short_name": "여행 일정표",
+  "name": "99 RABBITS",
+  "short_name": "99 RABBITS",
   "lang": "ko",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#1f4239",
-  "theme_color": "#1f4239",
+  "background_color": "#d63a22",
+  "theme_color": "#d63a22",
   "icons": [
     {
       "src": "icon-192.png",
