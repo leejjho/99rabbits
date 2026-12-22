@@ -131,13 +131,14 @@ function vPlan() {
   const hint = [rt.segs.length > 1 ? `휴대폰 구글지도는 한 번에 5곳까지라 앱에서는 ${rt.segs.length}구간으로 나눠 열어요.` : '', rt.skipped ? `공유 링크로 넣은 ${rt.skipped}곳은 동선에서 빠져요. 장소 이름으로 적으면 들어갑니다.` : ''].filter(Boolean).join(' ');
   const hero = `<section class="hero">${pic(d.pic, 'pic')}<div class="in"><div class="big"><b>${dt ? dt.day : '–'}</b><span><strong>${esc(cityOf(city).ko)}</strong>${dt ? `${dt.m}월 ${dt.w}요일` : '날짜 없음'} · DAY ${i + 1}</span>${editBtn('days/' + d.id, '이 날의 제목·메모')}</div>
 <h2>${esc(d.title) || '제목 없음'}</h2>${str(d.stay) ? `<p>숙소 · <strong>${esc(d.stay)}</strong></p>` : ''}${str(d.tag) ? `<p>${esc(d.tag)}</p>` : ''}${str(d.note) ? `<p>${esc(d.note)}</p>` : ''}${d.flag ? `<p><span class="chk">확인 필요</span> ${esc(d.flagNote)}</p>` : ''}</div></section>`;
+  const cont = server.meta.get('import')?.done === false ? prepBtn() : '';
   const mp = mapPart(d, its, rt, way + (hint ? `<small>${hint}</small>` : ''));
   const tools = canEdit() ? `<div class="bar"><button class="dark-btn" data-act="add" data-c="items" data-day="${esc(d.id)}">${ic('plus')}일정 추가</button>${its.length > 1 ? `<button data-act="sort" aria-pressed="${U.sort}">${U.sort ? '순서 바꾸기 끝' : '순서 바꾸기'}</button>` : ''}</div>` : '<div></div>';
   const nav = `<div class="nx">${[pv && [pv, '이전 날'], nx && [nx, '다음 날']].filter(Boolean).map(([x, t]) => `<button data-c="${esc(x.city)}" data-act="day" data-d="${esc(x.id)}">${t}<b>${mmdd(x.date)} ${dateOf(x.date)?.w || ''}</b>${esc(x.title)}</button>`).join('')}</div>`;
   return [{ k: 'day-' + d.id, h: `<section class="day" data-c="${city}"><div class="lc"><div class="hh"></div><div class="mm" id="daymap"></div><div class="qs"></div></div><div class="plan"><ol id="timeline"></ol><div class="t2"></div></div></section>`, kids: {
     '.hh': [{ k: 'hero', h: hero }], '.mm': mp, '.qs': quickSaved(city),
     '#timeline': its.length ? its.map((x, k) => itemPart(x, city, k, its.length)) : [{ k: 'none', h: '<li class="empty">이 날은 아직 일정이 없어요.</li>' }],
-    '.t2': [{ k: 'tools', h: tools }, { k: 'nav', h: nav }],
+    '.t2': [...(cont ? [{ k: 'cont', h: `<p class="warnbox" style="margin-bottom:10px">일정을 가져오다 멈췄어요. ${cont}</p>` }] : []), { k: 'tools', h: tools }, { k: 'nav', h: nav }],
   } }];
 }
 // 그날의 구글지도. 고른 것이 바뀔 때만 iframe이 새로 만들어진다
@@ -224,6 +225,7 @@ function savedParts(first) {
     { k: 'fold', h: f ? `<div class="svbar">${url ? `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(url)}">${ic('out')}구글지도 목록 열기</a>` : ''}${canEdit() ? `<button data-act="edit" data-p="folders/${esc(only)}">${ic('edit')}폴더 수정</button>` : ''}</div>` : '<div></div>' },
     ...(geo && U.view !== 'plan' ? [pinBox(), ...pinCard()] : []),
     ...(lost ? [{ k: 'nl', h: `<div class="svbar"><button data-act="noloc" aria-pressed="${F.noloc}">${F.noloc ? '모두 보기' : `위치 없음 ${lost}곳`}</button></div>` }] : []),
+    ...(U.view !== 'plan' ? geoParts() : []),
     ...(all.length > 7 ? [{ k: 'find', h: '<div class="find"><input type="search" id="sq" maxlength="80" placeholder="장소 찾기" aria-label="장소 찾기" autocomplete="off"><div class="fc"></div></div>', kids: { '.fc': tags.length > 1 ? [{ k: 'c', h: `<select id="scity" aria-label="도시"><option value="*">모든 도시</option>${opt}</select>` }] : [] } }] : []),
     ...(canEdit() && all.length > 1 ? [{ k: 'selb', h: `<div class="svbar"><button data-act="ssel">${F.sel ? '고르기 끝' : '여러 곳 고르기'}</button>${F.sel ? `<button data-act="sall">보이는 ${L.length}곳 모두</button>` : ''}</div>` }] : []),
     { k: 'list', sub: L.length ? L.slice(0, F.more).map(s => savedCard(s, on)) : [{ k: 'none', h: `<p class="mut">${all.length ? '조건에 맞는 장소가 없어요.' : '아직 저장한 장소가 없어요. 구글지도에서 찾은 곳을 등록하면 셋이 함께 봐요.'}</p>` }] },
@@ -237,7 +239,7 @@ function quickSaved(first) { // 날짜 화면의 지도 아래
 function savedSec() {
   const m = U.smap, old = okMapUrl(one('meta/trip')?.savedList), src = m && navigator.onLine !== false ? embedUrl({ q: m.q }) : '', ed = canEdit();
   return { k: 'saved', h: '<section class="sec svsec" id="m-saved" data-c=""><div class="hd"><h2>저장한 장소</h2></div><div class="wrap"><div class="a"></div><div class="m" style="scroll-margin-top:12px"></div><div class="svin"></div></div></section>', kids: {
-    '.a': [{ k: 'b', h: `<div class="svbar">${addBtn()}${ed ? '<button data-act="fadd">폴더 만들기</button><button data-act="pimp">장소 묶음 불러오기</button>' : ''}${old ? `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(old)}">${ic('out')}우리 구글지도 목록 열기</a>${ed ? '<button data-act="slist">목록 링크 바꾸기</button>' : ''}` : ''}<button data-act="howto">바로 보내기 안내</button></div>` }],
+    '.a': [{ k: 'b', h: `<div class="svbar">${prepPlaces()}${addBtn()}${ed ? '<button data-act="fadd">폴더 만들기</button><button data-act="pimp">장소 묶음 불러오기</button>' : ''}${old ? `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(old)}">${ic('out')}우리 구글지도 목록 열기</a>${ed ? '<button data-act="slist">목록 링크 바꾸기</button>' : ''}` : ''}<button data-act="howto">바로 보내기 안내</button></div>` }],
     '.m': src ? [{ k: 'map-' + src, h: `<div style="margin-bottom:14px"><p style="padding:0 0 6px;font-weight:700">${esc(m.label)}</p><div class="gm"><iframe title="구글지도: ${esc(m.label)}" src="${esc(src)}" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div></div>` }] : [],
     '.svin': savedParts() } };
 }
@@ -266,7 +268,9 @@ function cityFor(text) { // 도시 글자 → {city, area}
 }
 const dupKey = s => `${plain(s.name)}|${Object.hasOwn(CITY, s.city) ? s.city : plain(s.area)}`;
 async function readPlaces2(file) {
-  if (!file || file.size > 5e6) throw Error('장소 묶음 파일이 아니에요.'); let j; try { j = JSON.parse(await file.text()); } catch { throw Error('파일을 읽지 못했어요.'); }
+  if (!file || file.size > 5e6) throw Error('장소 묶음 파일이 아니에요.'); let j; try { j = JSON.parse(await file.text()); } catch { throw Error('파일을 읽지 못했어요.'); } return planPlaces(j);
+}
+function planPlaces(j) {
   if (!Array.isArray(j?.places) || (j.folders != null && !Array.isArray(j.folders))) throw Error('장소 묶음 파일이 아니에요.'); if (j.places.length > 1000 || (j.folders || []).length > 100) throw Error('한 번에 1,000곳, 폴더 100개까지 불러올 수 있어요.');
   const t = (v, n) => str(v).normalize('NFC').replace(/[\u0000-\u0008\u000b-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').trim().slice(0, n), fs = new Map(), add = (name, url) => { const k = plain(name); if (!k) return ''; const f = fs.get(k) || { name, url: '' }; f.url = f.url || okMapUrl(url); fs.set(k, f); return k; };
   for (const f of j.folders || []) if (f && typeof f === 'object') add(t(f.name, 60), f.url);
@@ -277,12 +281,15 @@ async function readPlaces2(file) {
   }
   return { fs, P, dup, bad, fill };
 }
+function showPlaces(p) {
+  S.pack = p; const n = new Map(); for (const x of p.P) n.set(x.f, (n.get(x.f) || 0) + 1);
+    $('#pv').innerHTML = `<ul class="pvl">${[...p.fs].map(([k, v]) => `<li><span>${esc(v.name)}${v.url ? ' · 목록 링크 있음' : ''}</span><b>${n.get(k) || 0}</b></li>`).join('')}${n.get('') ? `<li><span>폴더 없음</span><b>${n.get('')}</b></li>` : ''}</ul>`;
+    $('#pim').textContent = `새 장소 ${p.P.length}곳${p.dup ? `, 이미 있어 건너뜀 ${p.dup}곳` : ''}${p.fill.length ? `, 위치만 채움 ${p.fill.length}곳` : ''}${p.bad ? `, 이름이 없어 뺌 ${p.bad}곳` : ''}`; $('#pigo').disabled = !p.P.length && !p.fs.size && !p.fill.length;
+}
 async function pickPlaces(input) {
   const f = input.files?.[0]; input.value = ''; if (!f || S?.mode !== 'pimp') return; const s = S; $('#pigo').disabled = true; $('#pv').textContent = '';
   try {
-    const p = await readPlaces2(f); if (S !== s) return; S.pack = p; const n = new Map(); for (const x of p.P) n.set(x.f, (n.get(x.f) || 0) + 1);
-    $('#pv').innerHTML = `<ul class="pvl">${[...p.fs].map(([k, v]) => `<li><span>${esc(v.name)}${v.url ? ' · 목록 링크 있음' : ''}</span><b>${n.get(k) || 0}</b></li>`).join('')}${n.get('') ? `<li><span>폴더 없음</span><b>${n.get('')}</b></li>` : ''}</ul>`;
-    $('#pim').textContent = `새 장소 ${p.P.length}곳${p.dup ? `, 이미 있어 건너뜀 ${p.dup}곳` : ''}${p.fill.length ? `, 위치만 채움 ${p.fill.length}곳` : ''}${p.bad ? `, 이름이 없어 뺌 ${p.bad}곳` : ''}`; $('#pigo').disabled = !p.P.length && !p.fs.size && !p.fill.length;
+    const p = await readPlaces2(f); if (S === s) showPlaces(p);
   } catch (e) { S.pack = null; $('#pim').textContent = e.message; }
 }
 async function runPlaces() {
@@ -372,11 +379,121 @@ function setLoc(ll, go) { S.ll = ll.map(v => +(+v).toFixed(6)); locPin?.remove()
 async function findLoc() {
   const q = $('#lq').value.replace(/\s+/g, ' ').trim(), me = S, say = t => { if (S === me && $('#lm')) $('#lm').textContent = t; }, b = $('#lfb'); if (!q || b.disabled) return; b.disabled = true; say('찾는 중');
   try {
-    let R = found.get(q); if (!R) { const w = askedAt + 1100 - Date.now(); if (w > 0) await wait(w); if (S !== me) return; askedAt = Date.now(); const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&accept-language=ko&q=' + encodeURIComponent(q)); if (!r.ok) throw 0; const j = await r.json(); R = (Array.isArray(j) ? j : []).slice(0, 3).map(x => ({ name: str(x?.display_name).slice(0, 300), ll: okLL({ lat: Number(x?.lat), lng: Number(x?.lon) }) })).filter(x => x.ll); found.set(q, R); }
+    let R = found.get(q); if (!R) { const j = await nominatim('limit=3&q=' + encodeURIComponent(q)); if (S !== me) return; R = (Array.isArray(j) ? j : []).slice(0, 3).map(x => ({ name: str(x?.display_name).slice(0, 300), ll: okLL({ lat: Number(x?.lat), lng: Number(x?.lon) }) })).filter(x => x.ll); found.set(q, R); }
     if (S !== me) return; S.res = R; $('#lres').innerHTML = R.map((x, i) => `<button data-act="lpick" data-i="${i}">${esc(x.name)}</button>`).join('') + (R.length ? `<p class="mut">검색 결과 ${OSM}</p>` : ''); say(R.length ? '맞는 곳을 골라 주세요. 지도에서 확인한 뒤 저장할 수 있어요.' : '찾지 못했어요. 이름을 영어나 현지 말로 바꾸거나, 지도를 눌러 직접 찍어 주세요.');
   } catch { say('지금은 찾을 수 없어요. 잠시 뒤 다시 하거나, 지도를 눌러 직접 찍어 주세요.'); } finally { if (S === me) setTimeout(() => { b.disabled = false; }, 1000); }
 }
 function saveLoc() { const ll = okLL({ lat: S?.ll?.[0], lng: S?.ll?.[1] }), id = S?.sid; if (!ll || !one('saved/' + id)) return; put('saved/' + id, 'update', { lat: ll[0], lng: ll[1] }); closeSheet(true); F.pin = id; F.focus = true; toast('위치를 저장했어요.'); render(); }
+
+// ---------- 준비된 묶음 가져오기: 함께 올려 둔 암호화 파일을 멤버만 연다 ----------
+const PK = { trip: null, places: null, busy: false, memo: null, memoOf: null };
+async function probePacks() { // 조용히 확인만. 없거나 못 열면 아무것도 보이지 않는다
+  if (PK.busy || phase !== 'in' || !Store.invite() || navigator.onLine === false || !(cur === 'main' ? isLive() : !cur && mainEmpty)) return; const wantT = PK.trip === null && canPrep(), wantP = PK.places === null && cur === 'main' && hasData(); if (!wantT && !wantP) return; PK.busy = true;
+  try {
+    if (wantT) { const h = await Store.hasPack('pack-trip.enc'); PK.trip = h === true; }
+    if (wantP) { PK.places = false; const t = await Store.openPack('pack-places.enc', 2); if (t) { const j = JSON.parse(t); planPlaces(j); PK.places = j; PK.memoOf = null; } }
+  } catch { } finally { PK.busy = false; draw(); }
+}
+// 일정은 여행이 비어 있거나, 가져오다 끊긴 때만
+const canPrep = () => (cur ? cur === 'main' && isLive() && (server.meta.get('import')?.done === false || !COLS.some(c => c !== 'saved' && c !== 'folders' && server[c].size)) : mainEmpty);
+const prepBtn = () => (PK.trip && canPrep() ? `<button class="dark-btn" data-act="pk-trip">준비된 일정 ${server.meta.get('import')?.done === false ? '이어서 ' : ''}가져오기</button>` : '');
+function prepPlaces() { // 아직 없는 장소가 있을 때만
+  if (!PK.places || cur !== 'main' || !hasData() || !canEdit()) return ''; if (PK.memoOf !== server.saved) { PK.memoOf = server.saved; try { PK.memo = planPlaces(PK.places); } catch { PK.memo = null; } }
+  const p = PK.memo; return p?.P.length ? `<button class="dark-btn" data-act="pk-places">준비된 장소 ${p.P.length}곳 가져오기</button>` : p?.fill.length ? `<button class="dark-btn" data-act="pk-places">준비된 위치 ${p.fill.length}곳 채우기</button>` : '';
+}
+async function openPrep() {
+  if (!cur) { openTrip('main'); go('plan'); for (let i = 0; i < 100 && !isLive(); i++) await wait(100); } if (!canPrep() || busyReset) return;
+  dialog('준비된 일정 가져오기', '<p id="rs" role="status">파일을 여는 중이에요.</p><progress id="rp" hidden max="1" value="0"></progress><div class="bar"><button class="dark-btn" data-act="pk-go" disabled>가져오기</button><button data-act="close">취소</button></div>', 'prep'); const me = S, say = t => { if (S === me && $('#rs')) $('#rs').textContent = t; };
+  try { const t = await Store.openPack('pack-trip.enc', 1); if (!t) return say('준비된 파일이 없어요.'); const p = await readPack(new Blob([t])); if (S !== me) return; me.pack = p; say(`일정·요금·체크리스트 항목 ${p.docs.size}개와 사진 ${p.images.length}장을 넣어요. 초대한 친구들에게도 보여요.`); $('[data-act=pk-go]').disabled = false; }
+  catch (e) { say(e?.name === 'OperationError' ? '준비된 파일을 열지 못했어요. 초대 코드가 바뀌었거나 파일이 손상됐어요.' : '준비된 파일을 읽지 못했어요. 잠시 뒤 다시 해 주세요.'); }
+}
+async function runPrep() {
+  const p = S?.pack; if (!p || !canPrep()) return; const say = t => { const e = $('#rs'); if (e) e.textContent = t; }, bar = $('#sheet .bar'); bar.hidden = true;
+  try {
+    await slowOk(Store.commit([['meta/import', { done: false, at: Date.now() }]]));
+    await applyPack(p, (a, b) => { say(`${b}개 중 ${a}개 저장`); const e = $('#rp'); if (e) { e.hidden = false; e.max = b; e.value = a; } }, true);
+    await slowOk(Store.commit([['meta/import', { done: true, at: Date.now() }]])); closeSheet(true); fetched = false; draw(); toast('일정을 가져왔어요.');
+  } catch (e) { say(whyNot(e) + ' 다시 누르면 이어서 가져와요.'); if ($('#sheet .bar')) $('#sheet .bar').hidden = false; }
+}
+// ---------- 핀 위치 한꺼번에 찾기 ----------
+// Nominatim 이용 규칙: 사람이 눌렀을 때만, 한 브라우저에서, 한 번에 하나씩, 1.2초 넘게 띄워서. 막히면 바로 멈춘다
+let G = null, lastRun = null, nomLine = Promise.resolve(); const boxes = new Map(), DAY30 = 30 * 864e5;
+const runner = (() => { let id = ''; try { id = sessionStorage.getItem('geo') || ''; } catch {} if (!id) { id = newId('g'); try { sessionStorage.setItem('geo', id); } catch {} } return id; })();
+function nominatim(params) { // 모든 조회가 이 한 줄을 지난다
+  const job = nomLine.then(async () => {
+    const w = askedAt + 1250 - Date.now(); if (w > 0) await wait(w); askedAt = Date.now(); const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
+    try { const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=ko&' + params, { signal: c.signal }); if (r.status === 403 || r.status === 429) throw Object.assign(Error('blocked'), { blocked: true }); if (!r.ok) throw Error('http'); const j = await r.json(); return Array.isArray(j) ? j : []; } finally { clearTimeout(t); askedAt = Date.now(); }
+  });
+  nomLine = job.catch(() => {}); return job;
+}
+const isStay = s => [server.folders.get(s.folder)?.name, s.category, s.note].some(v => str(v).includes('숙소'));
+const geoCity = s => str(s.area).trim() || (CITY[s.city]?.q ? CITY[s.city].en || CITY[s.city].q : '');
+const geoKey = s => `${plain(s.name)}|${plain(geoCity(s))}`;
+const tried = s => s.geo && s.geo.k === geoKey(s) && Date.now() - num(s.geo.at) < DAY30;
+const review = s => (!okLL(s) && s.geo?.k === geoKey(s) ? okLL(s.geo) : null);
+const geoTodo = force => savedList().filter(s => !okLL(s) && !isStay(s) && !review(s) && str(s.name).trim() && geoCity(s) && (force || !tried(s)));
+function openGeo() {
+  const n = geoTodo().length, all = geoTodo(true).length, stay = savedList().filter(s => !okLL(s) && isStay(s)).length;
+  dialog('핀 위치 한꺼번에 찾기', `<p>위치가 없는 <strong>${n}곳</strong>을 하나씩 찾아 핀을 찍어요. ${n ? `약 ${Math.max(1, Math.ceil(n * 2 / 60))}분 걸리고, 중간에 멈췄다 이어서 할 수 있어요.` : ''}</p><p class="warnbox">장소 이름과 도시가 OpenStreetMap 검색 서비스로 전송돼요.${stay ? ` 숙소 ${stay}곳은 보내지 않아요.` : ' 숙소는 보내지 않아요.'}</p>${all > n ? `<label class="opt" for="gforce"><input type="checkbox" id="gforce"><div>최근에 못 찾은 곳도 다시 찾기<span>30일 안에 찾아 본 ${all - n}곳</span></div></label>` : ''}<p>이름이 확실히 맞는 곳만 바로 저장하고, 애매한 곳은 ‘확인할 곳’에 모아 드려요. 찾는 동안 이 화면을 켜 두세요.</p><p id="gm2" role="status"></p><button class="dark-btn" id="ggo" data-act="geo-go" ${all ? '' : 'disabled'}>찾기 시작</button><p class="mut">검색 ${OSM}</p>`, 'geo');
+}
+async function cityBox(name) { // 도시 이름 → {w,s,e,n,big}. 도시 경계를 조금 넓힌 상자
+  const k = plain(name); if (boxes.has(k)) return boxes.get(k); const R = await nominatim('limit=5&q=' + encodeURIComponent(name)); let b = null;
+  for (const x of R) { const v = (Array.isArray(x?.boundingbox) ? x.boundingbox : []).map(Number); if (!['boundary', 'place'].includes(x?.category) || v.length !== 4 || !v.every(Number.isFinite) || v[1] - v[0] > 12 || v[3] - v[2] > 15) continue; b = { s: v[0] - 0.05, n: v[1] + 0.05, w: v[2] - 0.08, e: v[3] + 0.08, big: v[1] - v[0] > 1.2 || v[3] - v[2] > 1.5 }; break; }
+  boxes.set(k, b); return b;
+}
+async function geoFind(s, city, box) { // → {ll, name, sure} 또는 null
+  const v = `limit=5&namedetails=1&bounded=1&viewbox=${[box.w, box.n, box.e, box.s].map(x => x.toFixed(4)).join()}&q=`, first = `${str(s.name).trim()}, ${city}`, simple = simpleName(s.name, city); let maybe = null;
+  for (const q of [first, ...(simple && simple !== first ? [simple] : [])]) {
+    const r = bestMatch(await nominatim(v + encodeURIComponent(q.slice(0, 200))), s.name, city, box); if (r?.sure) return r; maybe ||= r;
+  }
+  return maybe;
+}
+async function startGeo(force) {
+  if (G || !canEdit()) return; const say = t => { const e = $('#gm2'); if (e) e.textContent = t; }, trip = cur; if (!online() || !isLive()) return say('인터넷에 연결된 상태에서 해 주세요.');
+  const list = geoTodo(force).map(s => s.id); if (!list.length) return say('새로 찾아볼 곳이 없어요.'); $('#ggo').disabled = true; let L;
+  try { L = await slowOk(Store.geoLock(trip, runner), 20000); } catch (e) { if ($('#ggo')) $('#ggo').disabled = false; return say(whyNot(e)); }
+  if (L.block || L.busy) { if ($('#ggo')) $('#ggo').disabled = false; return say(L.block ? '검색 서비스가 잠시 막았어요. 한 시간쯤 뒤에 다시 해 주세요.' : `지금 ${L.busy} 쪽에서 찾고 있어요. 끝나면 핀이 여기에도 나타나요.`); }
+  if (cur !== trip || G) return; G = { trip, list, i: 0, ok: 0, ask: 0, none: 0, pause: false, stop: '', name: '', buf: [], beat: Date.now() }; lastRun = null; closeSheet(true); runGeo(G);
+}
+async function geoSave(g, beat) { // 모아서 저장. 그사이 누가 위치를 넣었으면 건드리지 않는다
+  const b = g.buf.splice(0).filter(([id]) => g.trip !== cur || (server.saved.has(id) && !okLL(server.saved.get(id))));
+  try { if (b.length) await slowOk(Store.patchDocs(b.map(([id, d]) => ['saved/' + id, d]), g.trip), 30000); } catch (e) { g.buf.unshift(...b); throw e; }
+  if (beat && Date.now() - g.beat > 15000) { const L = await slowOk(Store.geoLock(g.trip, runner), 20000); if (L.busy) throw Object.assign(Error('lost'), { lost: L.busy }); g.beat = Date.now(); }
+}
+async function runGeo(g) {
+  let bad = 0, wl = null; const awake = async () => { try { if (!document.hidden) wl = await navigator.wakeLock?.request('screen'); } catch {} }; awake(); draw();
+  while (g.i < g.list.length && !g.stop) {
+    if (g.pause || document.hidden || navigator.onLine === false) { g.wait = true; draw(); await wait(400); continue; }
+    if (g.trip !== cur) { g.stop = 'left'; break; }
+    try {
+      if (g.wait) { g.wait = false; g.beat = 0; await geoSave(g, true); awake(); }
+      const s = one('saved/' + g.list[g.i]); if (!s || okLL(s) || isStay(s)) { g.i++; continue; } g.name = str(s.name); draw();
+      const city = geoCity(s), box = await cityBox(city), r = box ? await geoFind(s, city, box) : null; bad = 0; if (g.trip !== cur) { g.stop = 'left'; break; }
+      const geo = { k: geoKey(s), at: Date.now() };
+      if (r?.sure) { g.ok++; g.buf.push([s.id, { lat: r.ll[0], lng: r.ll[1], geo }]); } else if (r) { g.ask++; g.buf.push([s.id, { geo: { ...geo, lat: r.ll[0], lng: r.ll[1], name: r.name } }]); } else { g.none++; g.buf.push([s.id, { geo }]); }
+      g.i++; if (g.buf.length >= 8) await geoSave(g, true);
+    } catch (e) {
+      if (e?.blocked) { g.stop = 'blocked'; break; } if (e?.lost) { g.stop = 'lost'; g.who = e.lost; break; } if (e?.code === 'permission-denied' || e?.code === 'resource-exhausted') { g.stop = 'save'; g.why = whyNot(e); break; }
+      if (++bad >= 3) { g.stop = 'net'; break; } await wait(2500 * bad);
+    }
+    draw();
+  }
+  try { await geoSave(g); } catch {}
+  if (g.stop !== 'lost') try { await slowOk(Store.geoUnlock(g.trip, runner, g.stop === 'blocked' ? Date.now() + 36e5 : 0), 10000); } catch {}
+  try { await wl?.release(); } catch {} G = null; if (g.trip === cur) { lastRun = g; draw(); }
+}
+const GEOSTOP = { blocked: '검색 서비스가 요청을 막아서 바로 멈췄어요. 한 시간쯤 뒤에 이어서 해 주세요.', net: '인터넷이 불안정해서 멈췄어요. 다시 시작하면 이어서 찾아요.', user: '멈췄어요. 다시 시작하면 이어서 찾아요.', save: '저장하지 못해 멈췄어요.', lost: '다른 친구가 이어서 찾고 있어 멈췄어요.' };
+function geoParts() {
+  const out = [], g = G?.trip === cur ? G : null, r = lastRun?.trip === cur ? lastRun : null, R = savedList().filter(s => review(s) && !isStay(s)), n = geoTodo().length, sum = x => `찾음 ${x.ok}곳 · 확인할 곳 ${x.ask}곳 · 못 찾음 ${x.none}곳`;
+  if (g) out.push({ k: 'geo', h: `<div class="geo" role="status"><b>${g.pause ? '잠시 멈춤' : g.wait ? '화면이 켜지고 인터넷이 연결되면 이어서 찾아요' : '핀 위치 찾는 중'} · ${g.i}/${g.list.length}</b><progress max="${g.list.length}" value="${g.i}"></progress><p>${esc(g.name)}</p><p>${sum(g)}</p><div class="svbar"><button data-act="geo-pause">${g.pause ? '계속' : '잠시 멈춤'}</button><button data-act="geo-stop">그만</button></div></div>` });
+  else {
+    if (r) out.push({ k: 'geor', h: `<div class="geo" role="status"><b>${r.stop ? GEOSTOP[r.stop] || '멈췄어요.' : '다 찾아봤어요'}</b><p>${sum(r)}</p>${r.none ? '<p>못 찾은 곳은 ‘위치 없음’에서 지도를 눌러 직접 찍을 수 있어요.</p>' : ''}<p class="mut">검색 ${OSM}</p></div>` });
+    if (canEdit() && geoTodo(true).length) out.push({ k: 'geob', h: `<div class="svbar"><button data-act="geo">${ic('pin')}핀 위치 한꺼번에 찾기${n ? ` ${n}곳` : ''}</button></div>` });
+  }
+  if (R.length && canEdit()) out.push({ k: 'rev', h: '<div class="rev"><h3></h3><div class="rl"></div></div>', kids: { h3: [{ k: 't', h: `<span>확인할 곳 ${R.length}</span>` }], '.rl': R.slice(0, 15).map(s => { const l = review(s); return { k: s.id, h: `<div class="rv"><b>${esc(s.name)}</b><p>찾은 곳: ${esc(s.geo.name)}</p><div class="svbar"><button data-act="geo-yes" data-s="${esc(s.id)}">맞아요</button><button data-act="geo-no" data-s="${esc(s.id)}">아니에요</button><a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=${l[0]}&amp;mlon=${l[1]}#map=18/${l[0]}/${l[1]}">지도 보기</a></div></div>` }; }) } });
+  return out;
+}
+function geoAnswer(id, yes) { const s = one('saved/' + id), l = s && review(s); if (!l || !canEdit()) return; const geo = { k: geoKey(s), at: Date.now() }; put('saved/' + id, 'update', yes ? { lat: l[0], lng: l[1], geo } : { geo }); }
 
 function vMaps() {
   const M = mapDocs(), key = x => (CITY[x.city] ? x.city : ''), T = list('tables', t => t.view === 'ref'), cs = [...cityKeys(), ''].filter(c => M.some(m => key(m) === c) || T.some(t => key(t) === c)), mine = myMapsEmbed(one('meta/trip')?.mymaps), names = server.meta.get('images')?.names || {}, miss = M.filter(m => !Object.hasOwn(names, m.id)).length, nm = c => esc(cityOf(c).ko) || '그 밖의';
@@ -405,7 +522,7 @@ function vCheck() {
 }
 function emptyPart() {
   const ready = isLive(), main = cur === 'main';
-  return { k: 'empty', h: `<section class="wrap"><h2>${ready ? '아직 일정이 없어요' : '일정을 불러오고 있어요'}</h2><p class="mut">${ready && !main ? '메뉴의 여행 정보 수정에서 날짜를 정해 주세요.' : ready ? '받아 둔 데이터 파일(.json)을 한 번만 불러오면 모두에게 보여요.' : '잠시만 기다려 주세요.'}</p>${ready && main ? `<div class="bar" style="margin-top:14px"><label class="btn dark-btn" for="pack">일정 데이터 불러오기</label><input class="vh" type="file" id="pack" data-act="pack" accept=".json,application/json"></div><p id="rs" role="status" style="margin-top:12px"></p><progress id="rp" hidden max="1" value="0"></progress>` : ''}</section>` };
+  return { k: 'empty', h: `<section class="wrap"><h2>${ready ? '아직 일정이 없어요' : '일정을 불러오고 있어요'}</h2><p class="mut">${ready && !main ? '메뉴의 여행 정보 수정에서 날짜를 정해 주세요.' : ready ? '받아 둔 데이터 파일(.json)을 한 번만 불러오면 모두에게 보여요.' : '잠시만 기다려 주세요.'}</p>${ready && main ? `<div class="bar" style="margin-top:14px">${prepBtn()}<label class="btn${prepBtn() ? '' : ' dark-btn'}" for="pack">일정 데이터 불러오기</label><input class="vh" type="file" id="pack" data-act="pack" accept=".json,application/json"></div><p id="rs" role="status" style="margin-top:12px"></p><progress id="rp" hidden max="1" value="0"></progress>` : ''}</section>` };
 }
 // ---------- 여행 목록(홈) · 만들기 · 고치기 ----------
 const APP = '99 RABBITS';
@@ -454,7 +571,7 @@ function vHome() {
     ...sec('now', '여행 중', now), ...sec('next', '다가오는 여행', next), ...sec('past', '다녀온 여행', past)];
   if (!act.length) out.push({ k: 'none', h: `<section class="wrap"><h2>${tripsLive ? '아직 여행이 없어요' : '여행을 불러오고 있어요'}</h2><p class="mut">${tripsLive ? '새 여행을 만들면 날짜별 일정이 준비되고, 초대한 친구들과 함께 채울 수 있어요.' : '잠시만 기다려 주세요.'}</p></section>` });
   if (arc.length) out.push({ k: 'arc', h: `<section class="wrap tsec" style="padding-top:0"><button data-act="arc" aria-expanded="${U.arc}">보관함 ${arc.length}</button>${U.arc ? '<div class="trips" style="margin-top:14px"></div>' : ''}</section>`, kids: U.arc ? { '.trips': arc.map(tripCard) } : {} });
-  if (tripsLive) out.push({ k: 'imp', h: `<section class="wrap" style="padding-top:0"><div class="bar">${mainEmpty ? '<button data-act="trip" data-t="main">받은 데이터 파일 불러오기</button>' : ''}<label class="btn" for="bpack">백업으로 새 여행 만들기</label><input class="vh" type="file" id="bpack" data-act="bpack" accept=".json,application/json"></div><p id="hs" role="status" style="margin-top:10px"></p><progress id="hp" hidden max="1" value="0"></progress></section>` });
+  if (tripsLive) out.push({ k: 'imp', h: `<section class="wrap" style="padding-top:0"><div class="bar">${prepBtn()}${mainEmpty ? '<button data-act="trip" data-t="main">받은 데이터 파일 불러오기</button>' : ''}<label class="btn" for="bpack">백업으로 새 여행 만들기</label><input class="vh" type="file" id="bpack" data-act="bpack" accept=".json,application/json"></div><p id="hs" role="status" style="margin-top:10px"></p><progress id="hp" hidden max="1" value="0"></progress></section>` });
   return out;
 }
 const online = () => navigator.onLine !== false && tripsLive;
@@ -600,7 +717,7 @@ function openMove(id) {
   dialog('다른 여행으로 옮기기', `<p><strong>${esc(s.name)}</strong></p><div class="f"><label for="mvto">여행</label><select id="mvto">${T.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></div><button class="dark-btn" data-act="mv-go">옮기기</button>`, 'move'); S.sid = id;
 }
 async function moveSaved() {
-  const p = 'saved/' + S.sid, to = $('#mvto').value, from = cur, src = server.saved.get(S.sid); if (!src || !online() || !trips.has(to)) return toast('인터넷에 연결된 상태에서 해 주세요.'); const { city, folder, ...d } = src;
+  const p = 'saved/' + S.sid, to = $('#mvto').value, from = cur, src = server.saved.get(S.sid); if (!src || !online() || !trips.has(to)) return toast('인터넷에 연결된 상태에서 해 주세요.'); const { city, folder, geo, ...d } = src;
   closeSheet(true); try { await slowOk(Store.move(p, d, from, to)); toast(`‘${str(trips.get(to)?.name)}’ 여행으로 옮겼어요.`, '되돌리기', () => Store.move(p, src, to, from).catch(e => toast(whyNot(e)))); } catch (e) { toast(whyNot(e)); }
 }
 // ---------- 친구 초대 ----------
@@ -651,6 +768,7 @@ function render() {
   paintCities();
   if (phase !== 'in') { $('#strip').hidden = true; if ($('#sheet').open) closeSheet(true); patch($('#main'), [gatePart()]); $('#ttl').textContent = document.title = APP; if ($('#gm') && $('#gm').textContent !== gateMsg) $('#gm').textContent = gateMsg; return status(); }
   if (!cur) {
+    probePacks();
     $('#ttl').textContent = document.title = APP; $('#strip').hidden = true; $('#pdfbtn').hidden = true; patch($('#main'), vHome()); syncPins();
     if (share && !S && tripsLive && trips.size) openPlace(share); return status();
   }
@@ -663,7 +781,7 @@ function render() {
   $('#pdfbtn').hidden = !ds.length;
   hydrate(); syncPins(); syncSheet(); if (S?.mode === 'place') placeMsg();
   if (share && !S && canEdit()) openPlace(share);
-  status(); keepPics();
+  status(); keepPics(); probePacks();
 }
 function go(view, day) {
   if (view) U.view = view; if (day) { U.day = day; U.sort = false; U.map = null; }
@@ -932,13 +1050,13 @@ async function readPack(file, format = 'trip-pack') {
 }
 const canon = d => JSON.stringify(Object.keys(d).filter(k => d[k] !== '' && d[k] !== false && d[k] != null && !(Array.isArray(d[k]) && !d[k].length)).sort().map(k => [k, d[k]]));
 const slowOk = (p, ms = 45000) => Promise.race([p, wait(ms).then(() => { throw Error('slow'); })]);
-async function applyPack({ docs, images }, note) {
+async function applyPack({ docs, images }, note, add) { // add: 없는 것만 넣고, 이미 있는 것은 건드리지 않는다
   if (navigator.onLine === false || !isLive()) throw Error('인터넷에 연결된 상태에서 해 주세요.');
   const ops = [], names = server.meta.get('images')?.names || {}, todo = images.filter(i => names[i.id] !== str(i.hash)), before = new Map();
   const cur0 = server.meta.get('trip'), keepL = {}; for (const k of ['mymaps', 'savedList']) if (cur0?.[k]) keepL[k] = cur0[k];
   docs = new Map(docs); if (docs.has('meta/trip')) docs.set('meta/trip', { ...docs.get('meta/trip'), ...keepL });
-  for (const c of COLS) if (c !== 'saved' && c !== 'folders') for (const [id, d] of server[c]) { const p = `${c}/${id}`; if (p === 'meta/images') continue; before.set(p, d); if (!docs.has(p)) ops.push([p, null]); }
-  for (const [p, data] of docs) { const cur = before.get(p); if (!cur || canon(cur) !== canon(data)) ops.push([p, data]); }
+  for (const c of COLS) if (c !== 'saved' && c !== 'folders') for (const [id, d] of server[c]) { const p = `${c}/${id}`; if (p === 'meta/images') continue; before.set(p, d); if (!add && !docs.has(p)) ops.push([p, null]); }
+  for (const [p, data] of docs) { const was = before.get(p); if (!was || (!add && canon(was) !== canon(data))) ops.push([p, data]); }
   const cfg = docs.get('meta/config'), t0 = trips.get(cur), sum = tripSummary(docs.get('meta/trip')?.title, [...docs].filter(([p]) => p.startsWith('days/')).map(x => x[1]), cfg?.cities, { createdAt: num(t0?.createdAt) || Date.now(), archived: !!t0?.archived });
   if (!t0 || canon(t0) !== canon(sum)) ops.push(['', sum]);
   const total = ops.length + todo.length; busyReset = true; draw();
@@ -1076,6 +1194,8 @@ const ACT = {
   'slist-go': () => { const v = $('#slurl').value.trim(), u = okMapUrl(v); if (v && !u) { $('#slm').textContent = '구글지도 링크가 아니에요. maps.app.goo.gl 또는 google.com/maps 주소를 붙여 넣어 주세요.'; return; } put('meta/trip', one('meta/trip') ? 'update' : 'set', { savedList: u }); closeSheet(true); toast(u ? '목록 링크를 저장했어요.' : '목록 링크를 뺐어요.'); },
   install: async () => { const p = install; install = null; if (!p) return; await p.prompt(); closeSheet(true); },
   show: b => { const it = one('items/' + b.dataset.p), p = placesOf(it)[+b.dataset.i]; if (!p) return; U.map = { q: placeQ(p, one('days/' + it.day)?.city), label: placeLabel(p), item: it.id }; render(); const m = $('#daymap'); m.scrollIntoView({ block: innerWidth < 900 ? 'start' : 'nearest' }); $('button', m)?.focus({ preventScroll: true }); },
+  geo: () => { if (canEdit() && !G) openGeo(); }, 'geo-go': () => startGeo(!!$('#gforce')?.checked), 'geo-pause': () => { if (G) { G.pause = !G.pause; draw(); } }, 'geo-stop': () => { if (G) { G.stop = 'user'; draw(); } }, 'geo-yes': b => geoAnswer(b.dataset.s, true), 'geo-no': b => geoAnswer(b.dataset.s, false),
+  'pk-trip': openPrep, 'pk-go': runPrep, 'pk-places': () => { if (!PK.memo || !canEdit()) return; openImport(); showPlaces(PK.memo); },
   pins: () => { U.map = 'pins'; F.pin = ''; render(); }, pinx: () => { F.pin = ''; render(); }, noloc: () => { F.noloc = !F.noloc; F.more = 60; render(); }, locate: b => openLocate(b.dataset.s), lfind: findLoc, lpick: b => { const x = S.res?.[+b.dataset.i]; if (x) { setLoc(x.ll, true); $('#lm').textContent = `‘${x.name}’ 자리예요. 맞으면 저장해 주세요.`; } }, lsave: saveLoc,
   srow: b => { const i = savedView(U.view === 'plan' ? one('days/' + U.day)?.city : '').findIndex(s => s.id === b.dataset.s); if (U.view === 'plan') U.saved = true; if (i >= F.more) F.more = i + 20; render(); $('.sp.cur')?.scrollIntoView({ block: 'center' }); },
   route: () => { U.map = null; render(); }, mine: () => { U.map = 'mine'; render(); },

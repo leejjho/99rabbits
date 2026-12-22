@@ -198,3 +198,27 @@ function coordsFromUrl(u) {
   if (!okMapUrl(u)) return null; const t = str(u), m = /!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/.exec(t) || /\/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.exec(t); return m ? okLL({ lat: +m[1], lng: +m[2] }) : null;
 }
 const llOf = o => { const a = okLL(o) || (o?.url && coordsFromUrl(o.url)); return a ? { lat: a[0], lng: a[1] } : {}; };
+
+// ---------- 이름 맞추기 (핀 위치 찾기) ----------
+const fold = v => str(v).normalize('NFD').replace(/\p{M}+/gu, '').normalize('NFC').toLowerCase().replace(/ß/g, 'ss').replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/ø/g, 'o');
+const words = v => fold(v).replace(/['’`]/g, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+// 가게 종류나 관사처럼 어디에나 있는 말. 이것만 같으면 같은 곳으로 보지 않는다
+const COMMON = new Set('the a an of and at le la les l de du des d et a au aux il lo i gli di del della delle dei e al alla in restaurant restaurants ristorante trattoria osteria pizzeria pizza bar cafe caffe coffee bistro bistrot brasserie boulangerie patisserie gelateria pub club hotel museum musee museo market store shop piazza place square street rue via 레스토랑 식당 카페 커피 바 광장 박물관 미술관 성당 공원 시장 다리 거리 역'.split(' '));
+const simpleName = (name, city) => { const c = new Set(words(city)); return str(name).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').split(/\s[-–—|/~]\s|[|/~]/)[0].split(/\s+/).filter(w => !words(w).length || !words(w).every(x => c.has(x))).join(' ').replace(/\s+/g, ' ').trim(); };
+// 2 확실, 1 애매, 0 다름
+function nameMatch(want, have, city) {
+  const c = new Set(words(city)), key = v => words(v).filter(w => !COMMON.has(w) && !c.has(w)), A = words(want).filter(w => !c.has(w)), B = words(have).filter(w => !c.has(w)), a = [...new Set(key(want))], b = [...new Set(key(have))];
+  if (!A.length || !B.length) return 0; const same = A.join('') === B.join(''); if (same) return a.length || A.join('').length >= 6 ? 2 : 1; if (!a.length || !b.length) return 0;
+  const hit = a.filter(w => b.includes(w)), solid = hit.some(w => w.length >= 4 || /[^\x00-\x7f]/.test(w) && w.length >= 2); if (hit.length === a.length && hit.length === b.length && solid) return 2;
+  if (hit.length === a.length && a.length >= 2 && b.length - a.length <= 1) return 2; if (solid && hit.length / Math.min(a.length, b.length) >= 0.5) return 1;
+  const x = a.join(''), y = b.join(''); return Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x)) ? 1 : 0;
+}
+function bestMatch(R, want, city, box) {
+  const L = []; for (const x of R) {
+    const ll = okLL({ lat: Number(x?.lat), lng: Number(x?.lon) }); if (!ll || ll[0] < box.s || ll[0] > box.n || ll[1] < box.w || ll[1] > box.e) continue;
+    const names = [x.name, ...Object.entries(x.namedetails && typeof x.namedetails === 'object' ? x.namedetails : {}).filter(([k]) => /^(name|alt_name|official_name|short_name|old_name|brand)(:|$)/.test(k)).flatMap(([, v]) => str(v).split(';'))].map(str).filter(Boolean), m = Math.max(0, ...names.map(n => nameMatch(want, n, city)));
+    if (m) L.push({ ll, m: ['highway', 'boundary', 'waterway', 'landuse'].includes(x.category) ? 1 : m, name: str(x.display_name || x.name).slice(0, 300) });
+  }
+  if (!L.length) return null; const top = L.filter(x => x.m === 2), b = top[0] || L[0], far = top.some(x => Math.hypot(x.ll[0] - b.ll[0], (x.ll[1] - b.ll[1]) * Math.cos(b.ll[0] * Math.PI / 180)) > 0.003); // 같은 이름이 300m 넘게 떨어져 또 있으면(체인점) 사람에게 묻는다
+  return { ll: b.ll.map(v => +v.toFixed(6)), name: b.name, sure: b.m === 2 && !far && !box.big };
+}

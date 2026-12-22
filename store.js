@@ -97,6 +97,20 @@ async function commit(ops, note = () => {}, t = tid) {
     await b.commit(); note(Math.min(i + 20, ops.length), ops.length);
   }
 }
+// 핀 한꺼번에 찾기는 한 사람만: 10분 동안 진행이 없으면 다른 사람이 이어받는다
+const lockRef = t => at('geo/lock', t);
+const geoLock = (t, me) => F.runTransaction(fs, async x => {
+  const d = (await x.get(lockRef(t))).data?.(), now = Date.now(); if (d && num(d.block) > now) return { block: true };
+  if (d && d.holder !== me && now - num(d.at) < 6e5) return { busy: str(d.name) || '다른 친구' }; x.set(lockRef(t), { holder: me, name: myName(), at: now, block: 0 }); return {};
+});
+const geoUnlock = (t, me, block) => F.runTransaction(fs, async x => { const d = (await x.get(lockRef(t))).data?.(); if (d?.holder === me) x.set(lockRef(t), { holder: '', name: '', at: 0, block }); });
+// 몇 칸만 고치기. 그사이 지워진 문서는 건너뛴다
+async function patchDocs(list, t) {
+  for (let i = 0; i < list.length; i += 20) {
+    const part = list.slice(i, i + 20), b = F.writeBatch(fs); for (const [p, d] of part) b.update(at(p, t), d);
+    try { await b.commit(); } catch (e) { if (e?.code !== 'not-found') throw e; for (const [p, d] of part) try { await F.updateDoc(at(p, t), d); } catch (e2) { if (e2?.code !== 'not-found') throw e2; } }
+  }
+}
 const saveImage = (im, t = tid) => F.setDoc(at('images/' + im.id, t), { type: im.type, data: im.data }).then(() => { if (t === tid) pics.delete(im.id); });
 const nameImage = (id, hash) => F.setDoc(at('meta/images'), { names: { [id]: hash } }, { merge: true });
 const dropImage = id => { pics.delete(id); return Promise.all([F.deleteDoc(at('images/' + id)), F.setDoc(at('meta/images'), { names: { [id]: F.deleteField() } }, { merge: true })]); };
@@ -108,7 +122,7 @@ async function move(path, data, from, to) { const b = F.writeBatch(fs); b.set(at
 async function removeTrip(t, note = () => {}) {
   if (!/^[a-z0-9]{1,20}$/i.test(t)) throw Error('trip id'); let n = 0; const wipe = async paths => { if (paths.length) await commit(paths.map(p => [p, null]), () => {}, t); note(n += paths.length); };
   const names = (await readCol('meta', t)).get('images')?.names || {}; await wipe(Object.keys(names).filter(k => /^[\w-]{1,60}$/.test(k)).map(k => 'images/' + k));
-  for (const c of ['images', ...COLS.filter(c => c !== 'meta'), 'meta']) await wipe([...(await readCol(c, t)).keys()].map(k => `${c}/${k}`));
+  for (const c of ['images', 'geo', ...COLS.filter(c => c !== 'meta'), 'meta']) await wipe([...(await readCol(c, t)).keys()].map(k => `${c}/${k}`));
   await F.deleteDoc(at('', t));
 }
 // 없을 때만 만든다 (두 사람이 동시에 열어도 한 번)
@@ -119,6 +133,14 @@ async function myCode() {
   try { s = await F.getDocFromCache(ref); } catch {} if (!s?.data?.()?.code && navigator.onLine !== false) try { s = await limit(F.getDocFromServer(ref), 10000); } catch {}
   if (auth.currentUser === u) { code = codeOf(s?.data?.()?.code); if (code) H.pending(); }
 }
+// 준비된 묶음(암호화 파일) 열기. 열쇠는 내 멤버 문서의 코드에서 그때그때 만들고, 저장하거나 남기지 않는다
+async function openPack(name, kind) { // → 글 | null(파일 없음). 못 열면 오류
+  if (!code || !globalThis.crypto?.subtle || !globalThis.DecompressionStream) return null; const r = await fetch(name, { cache: 'no-store' }); if (!r.ok) return null;
+  const u = new Uint8Array(await r.arrayBuffer()), T = new TextEncoder(), head = u.slice(0, 5); if (u.length < 34 || String.fromCharCode(...head.slice(0, 4)) !== '99R1' || head[4] !== kind) return null;
+  const base = await crypto.subtle.importKey('raw', T.encode(code), 'HKDF', false, ['deriveKey']), key = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: T.encode('99rabbits/pack/salt/v1'), info: T.encode('99rabbits/pack/aes-gcm/v1') }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const zip = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(5, 17), additionalData: head }, key, u.slice(17)); return new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+const hasPack = async name => { try { return !!code && (await fetch(name, { method: 'HEAD', cache: 'no-store' })).ok; } catch { return null; } };
 const invite = () => (code ? location.origin + location.pathname.replace(/index\.html$/, '') + '#join=' + code : '');
 // 사진 한 장: 기기에 있으면 그대로, 없으면 한 번만 내려받는다 → {url, bytes} 또는 null
 function image(id) {
@@ -133,5 +155,5 @@ function image(id) {
   return pics.get(id);
 }
 const myName = () => String(auth?.currentUser?.displayName || '').trim().slice(0, 40);
-return { start, myName, join, codeOf, hold, held: () => held, retry, signIn, signOut, write, commit, saveImage, nameImage, dropImage, image, pending, open, readCol, move, removeTrip, ensureTrip, invite, myCode, MAIN };
+return { start, myName, join, codeOf, hold, held: () => held, retry, signIn, signOut, write, commit, geoLock, geoUnlock, patchDocs, saveImage, nameImage, dropImage, image, pending, open, readCol, move, removeTrip, ensureTrip, invite, myCode, openPack, hasPack, MAIN };
 })();
