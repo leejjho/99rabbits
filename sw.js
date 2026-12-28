@@ -1,7 +1,9 @@
 // 여행 중 인터넷이 없어도 페이지가 열리게 화면 파일만 보관한다. 일정 내용은 여기에 저장하지 않는다.
-const NAME = 'onyva-4', OWN = ['./', 'config.js', 'core.js', 'map.js', 'animals.js', 'priv.js', 'store.js', 'app.js', 'pdf.js', 'leaflet.js', 'leaflet.css', 'manifest.json', 'onyva-192.png', 'onyva.svg'];
+const NAME = 'onyva-5', OWN = ['./', 'config.js', 'core.js', 'map.js', 'animals.js', 'priv.js', 'store.js', 'app.js', 'explore-names.json', 'pdf.js', 'leaflet.js', 'leaflet.css', 'manifest.json', 'onyva-192.png', 'onyva.svg'];
+// 둘러보기는 한 번이라도 연 기기에서만 미리 받는다. 처음 열 때 아래 fetch가 보관하고, 판이 바뀌면 새 판으로 옮겨 둔다
+const LAZY = ['explore.js', 'explore.css', 'explore.json', 'explore-land.json'];
 const SDK = ['app', 'auth', 'firestore'].map(n => `https://www.gstatic.com/firebasejs/13.4.0/firebase-${n}.js`);
-self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(NAME).then(c => Promise.all([c.addAll(OWN), ...SDK.map(u => c.add(u).catch(() => {}))]))); });
+self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(NAME).then(c => Promise.all([c.addAll(OWN), caches.match('explore.json').then(x => x && c.addAll(LAZY)).catch(() => {}), ...SDK.map(u => c.add(u).catch(() => {}))]))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== NAME).map(x => caches.delete(x)))).then(() => clients.claim())));
 const keep = (req, r) => { if (r.ok || r.type === 'opaque') { const c = r.clone(); caches.open(NAME).then(x => x.put(req, c)); } return r; };
 self.addEventListener('fetch', e => {

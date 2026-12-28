@@ -57,7 +57,7 @@ const tripName = () => { const y = str(days()[0]?.date).slice(0, 4), t = str(one
 // ---------- 상태 표시 ----------
 function status() {
   const el = $('#state'), pend = phase === 'in' && Store.pending(); let s, t;
-  document.body.classList.toggle('gate', phase !== 'in'); document.body.classList.toggle('home', phase === 'in' && !cur); const kd = phase === 'in' && cur ? kindOf(cur) : '', ke = $('#kind'), shut = kd === 'mine' && lockSt() !== 'open'; ke.hidden = !kd; if (ke.dataset.k !== kd) { ke.dataset.k = kd; ke.innerHTML = kd ? `${ic(kd === 'mine' ? 'lock' : 'people')}${kd === 'mine' ? '나만 보기' : '같이 쓰기'}` : ''; } document.body.classList.toggle('shut', shut);
+  document.body.classList.toggle('gate', phase !== 'in'); document.body.classList.toggle('home', phase === 'in' && !cur && !X); document.body.classList.toggle('explore', phase === 'in' && !!X); const kd = phase === 'in' && cur && !X ? kindOf(cur) : '', ke = $('#kind'), shut = kd === 'mine' && lockSt() !== 'open'; const hb = $('#homebtn'), hx = phase === 'in' && X ? '뒤로' : '여행 목록'; if (hb.getAttribute('aria-label') !== hx) { hb.setAttribute('aria-label', hx); hb.innerHTML = X ? ic('back') : '<svg class="logo" aria-hidden="true"><use href="#mk"/></svg>'; } ke.hidden = !kd; if (ke.dataset.k !== kd) { ke.dataset.k = kd; ke.innerHTML = kd ? `${ic(kd === 'mine' ? 'lock' : 'people')}${kd === 'mine' ? '나만 보기' : '같이 쓰기'}` : ''; } document.body.classList.toggle('shut', shut);
   if (saveErr) [s, t] = ['err', '저장 못 함'];
   else if (shut) [s, t] = lockSt() === 'locked' || lockSt() === 'none' ? ['ro', '잠김'] : ['load', '확인 중'];
   else if (isOff()) [s, t] = ['off', pend ? '오프라인 · 저장 대기' : '오프라인'];
@@ -147,7 +147,7 @@ function vPlan() {
   const tools = canEdit() ? `<div class="bar"><button class="dark-btn" data-act="add" data-c="items" data-day="${esc(d.id)}">${ic('plus')}일정 추가</button>${its.length > 1 ? `<button data-act="sort" aria-pressed="${U.sort}">${U.sort ? '순서 바꾸기 끝' : '순서 바꾸기'}</button>` : ''}</div>` : '<div></div>';
   const nav = `<div class="nx">${[pv && [pv, '이전 날'], nx && [nx, '다음 날']].filter(Boolean).map(([x, t]) => `<button data-c="${esc(x.city)}" data-act="day" data-d="${esc(x.id)}">${t}<b>${mmdd(x.date)} ${dateOf(x.date)?.w || ''}</b>${esc(x.title)}</button>`).join('')}</div>`;
   return [{ k: 'day-' + d.id, h: `<section class="day" data-c="${city}"><div class="lc"><div class="hh"></div><div class="mm" id="daymap"></div><div class="qs"></div></div><div class="plan"><ol id="timeline"></ol><div class="t2"></div></div></section>`, kids: {
-    '.hh': [{ k: 'hero', h: hero }], '.mm': mp, '.qs': quickSaved(city),
+    '.hh': [{ k: 'hero', h: hero }, ...xLink(d, its)], '.mm': mp, '.qs': quickSaved(city),
     '#timeline': its.length ? its.map((x, k) => itemPart(x, city, k, its.length)) : [{ k: 'none', h: '<li class="empty">이 날은 아직 일정이 없어요.</li>' }],
     '.t2': [...(cont ? [{ k: 'cont', h: `<p class="warnbox" style="margin-bottom:10px">일정을 가져오다 멈췄어요. ${cont}</p>` }] : []), { k: 'tools', h: tools }, { k: 'nav', h: nav }],
   } }];
@@ -554,7 +554,7 @@ function openTrip(id, keep) {
   waitSlow(); Store.open(id); if (id === 'main') loadMe();
 }
 const lastTrip = () => { try { const t = localStorage.getItem('trip') || ''; return kindOf(t) ? t : ''; } catch { return ''; } };
-function goHome() { openTrip(''); try { history.replaceState(null, '', '#home'); } catch {} render(); scrollTo(0, 0); }
+function goHome() { X = null; openTrip(''); try { history.replaceState(null, '', '#home'); } catch {} render(); scrollTo(0, 0); }
 // 예전부터 쓰던 여행은 목록 문서가 없다. 내용이 있으면 목록 문서를 만들어 준다
 let probing = false, probed = '';
 async function ensureMain() {
@@ -632,7 +632,7 @@ function openLock() {
 const lockNow = async () => { closeSheet(); purgeMine(); await mineOf()?.lock(); render(); toast('내 여행을 잠갔어요.'); };
 // 잠그면 화면과 메모리에 풀어 둔 것도 지운다
 function purgeMine() {
-  lastMerge = null; share && kindOf(S?.to) === 'mine' && setShare(null); $('#strip').textContent = ''; if (kindOf(cur) !== 'mine') { if (!S) $('#sheet').textContent = ''; return; } if (S && !/^(unlock|forgot|lock|setup|rcode|change|recode|wipe)$/.test(S.mode)) closeSheet(true); if ($('#zoom').open) $('#zoom').close(); if (!S) $('#sheet').textContent = ''; $('#toast').hidden = true; $('#toast').textContent = '';
+  if (S?.mode === 'xadd') closeSheet(true); xDone.clear(); XP?.refresh(); lastMerge = null; share && kindOf(S?.to) === 'mine' && setShare(null); $('#strip').textContent = ''; if (kindOf(cur) !== 'mine') { if (!S) $('#sheet').textContent = ''; return; } if (S && !/^(unlock|forgot|lock|setup|rcode|change|recode|wipe)$/.test(S.mode)) closeSheet(true); if ($('#zoom').open) $('#zoom').close(); if (!S) $('#sheet').textContent = ''; $('#toast').hidden = true; $('#toast').textContent = '';
   for (const c of COLS) server[c] = new Map(); got.clear(); live.clear(); lastSeen.clear(); found.clear(); boxes.clear(); packed = lastPack = lastRun = null; if (G) G.stop = 'left'; wasLive = false; U.map = U.smap = null; gmOk.clear(); U.day = ''; F.q = ''; F.pin = ''; URL.revokeObjectURL(lastUrl); Store.clearPics();
 }
 let lockWas = '', badTold = 0, seenMine = '';
@@ -776,6 +776,7 @@ function vHome() {
   const sec = (k, title, A, tail) => ({ k, h: `<section class="wrap tsec"><h2>${title}</h2><div class="trips"></div><div class="tl"></div></section>`, kids: { '.trips': A.map(t => tripCard(t)), '.tl': tail } });
   const note = h => [{ k: 'n', h: `<p class="mut">${h}</p>` }], open = lockSt() === 'open' && mineOf().ready();
   const out = [{ k: 'dock', h: `<div class="dock"><button class="dark-btn" data-act="tnew">${ic('plus')}새 여행</button><button data-act="${!CLOSED && Store.invite() ? 'invite' : 'invh'}">친구 초대</button></div>` },
+    { k: 'xp', h: `<section class="wrap xhome"><button data-act="explore">${animalSvg('rabbit', 1)}<span><b>둘러보기</b><small>세계 도시의 볼 것, 음식점, 술집, 숙소</small></span>${ic('rt')}</button></section>` },
     sec('shared', '같이 쓰는 여행', sh, sh.length ? [] : note(wait ? '여행을 불러오고 있어요.' : '아직 여행이 없어요. 새 여행에서 ‘같이 쓰기’를 고르면 친구를 초대할 수 있어요.')), sec('mine', '내 여행', my, !open ? [lockPart()] : my.length ? [] : note('아직 여행이 없어요. 새 여행에서 ‘나만 보기’를 고르면 여기에 나와요.'))];
   if (arc.length) out.push({ k: 'arc', h: `<section class="wrap tsec"><button data-act="arc" aria-expanded="${U.arc}">보관함 ${arc.length}</button>${U.arc ? '<div class="trips" style="margin-top:14px"></div>' : ''}</section>`, kids: U.arc ? { '.trips': arc.map(t => tripCard(t)) } : {} });
   if (homeLive()) out.push({ k: 'imp', h: `<section class="wrap tsec"><div class="bar">${prepBtn()}${legacy && mainEmpty ? '<button data-act="trip" data-t="main">받은 데이터 파일 불러오기</button>' : ''}<button data-act="bk">백업으로 새 여행 만들기</button></div></section>` });
@@ -853,7 +854,7 @@ const who2 = (v, t = '누가 볼 여행이에요?') => `<fieldset class="wh"><le
 const whoNow = () => $('[name=who]:checked')?.value || 'mine';
 function whoPaint() { const m = whoNow() === 'mine'; $('#whon').textContent = m ? '비밀번호로 잠가서 저장해요. 다른 사람은 볼 수 없어요.' : '초대한 사람과 이 사이트 관리자가 볼 수 있어요.'; const c = $('#tcopy'); if (c) { const v = c.value, L = tripList().filter(t => m || t.kind !== 'mine'); c.innerHTML = `<option value="">복사 안 함</option>${L.map(t => `<option value="${esc(t.id)}" ${t.id === v ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}`; $('#tcopyf').hidden = !L.length; } bkHint(!m); if (S?.step === 2) paintWho3(); }
 const STEPS = ['여행', '항공편', '탑승객'];
-function openNewTrip(kind = 'mine', D) { // D: 잠금을 풀고 돌아올 때 적어 둔 칸
+function openNewTrip(kind = 'mine', D) { // D: (둘러보기에서 오면 도시만 채워 둔다) 잠금을 풀고 돌아올 때 적어 둔 칸
   if (!online()) return toast('인터넷에 연결된 상태에서 해 주세요.'); mineOf()?.ensure(); loadMe();
   dialog('새 여행', `<ol class="steps">${STEPS.map(s => `<li>${s}</li>`).join('')}</ol><form class="nv" autocomplete="off"><div data-step="0">${who2(kind)}
 <div class="f"><label for="tname">여행 이름</label><input type="text" id="tname" maxlength="80" autocomplete="off"></div>
@@ -1024,8 +1025,9 @@ let joining = false, joinHtml = ''; // joinHtml: 다시 그려도 적던 글이 
 let lastMerge = null; // {to, name, docs:[[경로, 내용]]}. 이 탭에서 되돌리기용
 const mergeId = async path => 'm' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${cur}/${path}`)))].slice(0, 14).map(b => b.toString(36).padStart(2, '0')).join('');
 const optBox = (id, title, sub, at = '') => `<label class="opt" for="${id}"><input type="checkbox" id="${id}" ${at}><div>${title}${sub ? `<span>${sub}</span>` : ''}</div></label>`;
+const mergeWait = '내 여행을 아직 다 불러오지 못했어요. 잠시 뒤 다시 해 주세요.'; // 덜 불러온 목록으로는 합치지 않는다
 function openMerge() {
-  if (kindOf(cur) !== 'mine' || !canEdit()) return; const T = tripList().filter(t => t.kind !== 'mine' && !t.archived), D = days(), n = new Map(); for (const s of server.saved.values()) n.set(folderOf(s), (n.get(folderOf(s)) || 0) + 1); const lost = orphans(D).length, checks = server.checks.size, FS = [...folders().filter(f => n.get(f.id)).map(f => [f.id, str(f.name) || '이름 없음']), ...(n.get('') ? [['', '폴더 없음']] : [])];
+  if (kindOf(cur) !== 'mine' || !canEdit()) return; if (online() && !mineOf().live()) return toast(mergeWait); const T = tripList().filter(t => t.kind !== 'mine' && !t.archived), D = days(), n = new Map(); for (const s of server.saved.values()) n.set(folderOf(s), (n.get(folderOf(s)) || 0) + 1); const lost = orphans(D).length, checks = server.checks.size, FS = [...folders().filter(f => n.get(f.id)).map(f => [f.id, str(f.name) || '이름 없음']), ...(n.get('') ? [['', '폴더 없음']] : [])];
   dialog('같이 쓰는 여행에 합치기', `<p class="warnbox">고른 것은 그 여행에 있는 사람 모두에게 보여요. 내 여행에는 그대로 남아요.</p><fieldset class="mg"><legend>어디에 넣을까요?</legend>${[...T.map(t => [t.id, esc(t.name), esc(fmtRange(t.start, t.end))]), ['new', '새로 같이 쓰는 여행 만들기', '이 여행의 날짜와 도시로 만들어요']].map(([v, a, b], i) => `<label class="opt"><input type="radio" name="mgto" value="${esc(v)}" ${!T.length && i === 0 ? 'checked' : ''}><div>${a}<span>${b}</span></div></label>`).join('')}<div class="f" id="mgnf" ${T.length ? 'hidden' : ''}><label for="mgname">새 여행 이름 (모두에게 보여요)</label><input type="text" id="mgname" maxlength="80" value="${esc(one('meta/trip')?.title)}" autocomplete="off"></div></fieldset>
 <fieldset class="mg"><legend>일정</legend>${[...D.map(d => [d, itemsOf(d.id).length]).filter(x => x[1]).map(([d, c], i) => optBox('mgd' + i, `${mmdd(d.date)} (${dateOf(d.date)?.w || ''}) ${esc(d.title)}`, `일정 ${c}개`, `data-mg="day" value="${esc(d.id)}"`)), ...(lost ? [optBox('mgdn', '날짜 미정', `일정 ${lost}개`, 'data-mg="day" value=""')] : [])].join('') || '<p class="mut">넣을 일정이 없어요.</p>'}</fieldset>
 <fieldset class="mg"><legend>장소</legend>${FS.map(([id, name], i) => optBox('mgf' + i, esc(name), `장소 ${n.get(id)}곳`, `data-mg="folder" value="${esc(id)}"`)).join('') || '<p class="mut">저장한 장소가 없어요.</p>'}</fieldset>
@@ -1034,7 +1036,7 @@ ${optBox('mgnote', '메모도 같이 넣기', '끄면 메모는 빼고 넣어요
 }
 async function mergeNext(b) {
   const say = t => { const e = $('#mgm'); if (e) e.textContent = t; }, to = $('[name=mgto]:checked')?.value, name = $('#mgname').value.replace(/\s+/g, ' ').trim(), pick = k => $$(`[data-mg=${k}]:checked`).map(x => x.value), D = pick('day'), FD = pick('folder'), ck = pick('check').length > 0, note = $('#mgnote').checked, me = S;
-  if (!to) return say('넣을 여행을 골라 주세요.'); if (to === 'new' && !name) return say('새 여행 이름을 적어 주세요.'); if (!D.length && !FD.length && !ck) return say('넣을 것을 하나 이상 골라 주세요.'); if (!online()) return say('인터넷에 연결된 상태에서 해 주세요.'); b.disabled = true; say('살펴보는 중');
+  if (!to) return say('넣을 여행을 골라 주세요.'); if (to === 'new' && !name) return say('새 여행 이름을 적어 주세요.'); if (!D.length && !FD.length && !ck) return say('넣을 것을 하나 이상 골라 주세요.'); if (!online()) return say('인터넷에 연결된 상태에서 해 주세요.'); if (!mineOf().live()) return say(mergeWait); b.disabled = true; say('살펴보는 중');
   try {
     const T = {}, src = days(), cfg = server.meta.get('config') || {}; let newDays = null, sum = null;
     if (to === 'new') { // 날의 제목과 메모는 옮기지 않는다
@@ -1144,6 +1146,7 @@ function paintCities() { // 도시 색은 데이터에서 온다
 function render() {
   paintCities();
   if (phase !== 'in') { $('#strip').hidden = true; if ($('#sheet').open) closeSheet(true); patch($('#main'), [gatePart()]); $$('#main .pxf').forEach(b => { if (!$('.me2', b).firstChild) paxPaint(b); }); $('#ttl').textContent = document.title = APP; if ($('#gm') && $('#gm').textContent !== gateMsg) $('#gm').textContent = gateMsg; return status(); }
+  if (X) { xDraw(); return status(); }
   if (!cur) {
     probePacks();
     $('#ttl').textContent = document.title = APP; $('#strip').hidden = true; $('#pdfbtn').hidden = true; patch($('#main'), vHome()); syncPins();
@@ -1162,6 +1165,7 @@ function render() {
   status(); keepPics(); probePacks(); askOnce();
 }
 function go(view, day) {
+  X = null;
   if (view) U.view = view; if (day) { U.day = day; U.sort = false; U.map = null; }
   const h = `#t-${cur}.` + (U.view === 'plan' && kindOf(cur) === 'mine' ? 'plan' : U.view === 'plan' ? (U.day === 'all' ? 'all' : U.day ? 'day-' + U.day.slice(1) : 'plan') : U.view);
   if (location.hash !== h) try { history.replaceState(null, '', h); } catch {}
@@ -1178,7 +1182,9 @@ function takeCode() {
 const shareUrl = () => Store.doorUrl() || location.origin + location.pathname + (Store.held() ? '#join=' + Store.held() : '');
 // 주소: #home, #t-여행, #t-여행.화면. 여행이 없으면 이 기기에서 마지막으로 연 여행
 function readHash() {
-  let h = location.hash.slice(1), want = lastTrip(); const m = /^t-((?:[pr]-)?[a-z0-9]{1,20})(?:\.(.*))?$/i.exec(h); if (m) { want = m[1]; h = m[2] || ''; } else if (h === 'home') want = '';
+  let h = location.hash.slice(1), want = lastTrip(); const x = /^explore(?:-([a-z0-9-]{1,40}))?$/.exec(h);
+  if (x) { const st = history.state || {}; X = { city: x[1] || '', day: /^\w{1,40}$/.test(str(st.d)) ? st.d : '' }; if (X.day) { U.view = 'plan'; U.day = X.day; } return openTrip(kindOf(str(st.t)) ? st.t : '', true); }
+  X = null; if (S?.mode === 'xadd') closeSheet(true); const m = /^t-((?:[pr]-)?[a-z0-9]{1,20})(?:\.(.*))?$/i.exec(h); if (m) { want = m[1]; h = m[2] || ''; } else if (h === 'home') want = '';
   if (h || want !== cur) { U.view = 'plan'; }
   if (['maps', 'money', 'check'].includes(h)) U.view = h;
   else if (h === 'all') U.day = 'all';
@@ -1256,6 +1262,7 @@ const readPlaces = () => $$('#pls .pl').map(r => { const v = $('[data-pl]', r).v
 function onInput(e) {
   if (!S) return; const t = e.target; if (t.dataset.n) return void (t.dataset.n === 'bd' && birthIn(t)); if (t.dataset.k) return;
   if (S.mode === 'trip') return t.id === 'tcopy' || t.name === 'who' ? undefined : tripInput(t);
+  if (S.mode === 'xadd') { if (t.id === 'xt') xPick(); else if (t.id === 'xd') xSay(); return; }
   if (S.mode === 'wipe') { $('#wgo').disabled = t.value.trim() !== WIPE; return; }
   if (S.mode === 'tdel') { $('#dgo').disabled = t.value.trim() !== S.name; return; }
   if (S.mode === 'place') { if (t.id === 'ptext') fillPlace(parseShared('', t.value, '')); else if (t.id === 'ptrip') { S.to = t.value; pickTo(); } else placeMsg(); return; }
@@ -1373,6 +1380,96 @@ const standalone = () => matchMedia('(display-mode: standalone)').matches;
 const howTo = () => `<div><h3>구글지도에서 바로 보내기</h3><p>${standalone() ? '구글지도에서 장소를 열고 공유 → ONYVA를 고르면 장소가 채워진 채로 열려요. 확인하고 저장을 누르면 돼요.' : '안드로이드는 이 사이트를 홈 화면에 설치하면, 구글지도의 공유 목록에 ‘ONYVA’가 나와요.'}</p>${standalone() ? '' : install ? '<button class="dark-btn" style="margin-top:8px" data-act="install">홈 화면에 설치</button>' : '<p class="mut" style="margin-top:6px">크롬 메뉴(⋮) → 홈 화면에 추가 → 설치를 누르세요. 아이폰은 공유 목록에 나오지 않으니, 구글지도에서 공유 → 복사한 뒤 ‘장소 등록’에 붙여 넣어 주세요.</p>'}</div>`;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); install = e; });
 addEventListener('appinstalled', () => { install = null; });
+
+// ---------- 둘러보기: 세계 도시 지도와 카드 (explore.js, explore.json). 처음 열 때만 불러온다 ----------
+// 여행 자료를 읽고 쓰는 일은 여기서만 한다. 새 저장 경로는 없다: items와 days의 stay만 쓴다
+let X = null, XP = null, XF = null, XN = null, xnBusy = false; const xDone = new Map(); // X: {city, day} 둘러보는 중 | XP: 화면 | XF: 불러오기 {err} | XN: 도시 이름표
+const xJson = async f => { const x = await fetch(f); if (!x.ok) throw Error(f); return x.json(); };
+async function xLoad() {
+  const me = XF = { err: false }; if (!$('#xcss')) { const l = document.createElement('link'); l.id = 'xcss'; l.rel = 'stylesheet'; l.href = 'explore.css'; document.head.append(l); }
+  try {
+    const css = new Promise((ok, no) => { const l = $('#xcss'); if (l.sheet) return ok(); l.onload = ok; l.onerror = () => { l.remove(); no(Error('css')); }; });
+    const [d, land] = await Promise.all([xJson('explore.json'), xJson('explore-land.json'), window.Explore || loadJs('explore.js'), css]); xNames();
+    XP = Explore.init(d, land, { nav: xNav, add: xAsk, trip: xTrip, added: k => xDone.get(k) || '' });
+  } catch (e) { console.warn('explore', e?.message); if (XF === me) me.err = true; }
+  if (X && phase === 'in') render();
+}
+function xDraw() {
+  $('#ttl').textContent = '둘러보기'; document.title = '둘러보기 · ' + APP; $('#strip').hidden = $('#pdfbtn').hidden = true; if (!/^#explore/.test(location.hash)) try { history.replaceState(null, '', '#explore' + (X.city ? '-' + X.city : '')); } catch {}
+  if (!XP && !XF) xLoad();
+  patch($('#main'), [XP ? { k: 'xp-on', h: '<div class="xhost" style="display:flex;flex:1;min-width:0"></div>' } : XF?.err ? { k: 'xp-err', h: '<section class="wrap"><h2>둘러보기를 열지 못했어요</h2><p class="mut">처음 열 때는 인터넷이 필요해요. 연결을 확인하고 다시 눌러 주세요.</p><div class="bar"><button class="dark-btn" data-act="xretry">다시 열기</button></div></section>' } : { k: 'xp-wait', h: '<section class="wrap"><p class="mut" role="status">지도를 불러오고 있어요.</p></section>' }]); syncPins();
+  if (!XP) return; const h = $('.xhost'); document.body.classList.add('explore'); if (XP.root.parentNode !== h) { h.append(XP.root); XP.size(); }
+  if (X.city && !XP.has(X.city)) { X.city = ''; try { history.replaceState(history.state, '', '#explore'); } catch {} } XP.show(X.city); if (S?.mode === 'xadd') xSync();
+}
+// 뒤로 가기: 들어올 때 한 칸, 카드를 열 때 한 칸. n은 나갈 때 되돌아갈 칸 수, c는 카드를 열며 더한 칸
+function xOpen(city, day) { const st = { x: 1, n: 1, t: cur, d: day || '' }; X = { city: city || '', day: day || '' }; if (S) closeSheet(); $('#toast').hidden = true; try { history.pushState(st, '', '#explore' + (city ? '-' + city : '')); } catch {} if (XF?.err) XF = null; Store.watchRooms(); mineOf()?.ensure(); render(); scrollTo(0, 0); }
+function xNav(city) {
+  if (!X || X.city === city) return; const st = history.state || {}, was = X.city;
+  if (!city) { if (st.c) { X.city = ''; XP.show(''); return history.back(); } try { history.replaceState(st, '', '#explore'); } catch {} }
+  else try { was ? history.replaceState(st, '', '#explore-' + city) : history.pushState({ ...st, n: (st.n || 0) + 1, c: 1 }, '', '#explore-' + city); } catch {}
+  X.city = city; XP.show(city);
+}
+function xLeave() { const st = history.state || {}; if (st.x && st.n) return history.go(-st.n); goHome(); }
+const xTrip = c => openNewTrip('mine', { tname: '', tstart: '', tend: '', tppl: '', tcopy: '', rows: [{ name: c.name, start: '', end: '', color: PALETTE[0] }] });
+// ---- 도시 이름 맞추기: 이름이 똑같거나, 그 여행의 도시에 딸린 곳이 하나로 뚜렷할 때만. 애매하면 고르지 않는다
+async function xNames() { if (XN || xnBusy) return; xnBusy = true; try { XN = (await xJson('explore-names.json')).filter(n => Array.isArray(n) && /^[a-z0-9-]{1,40}$/.test(n[0])).map(n => ({ id: n[0], ko: plain(str(n[1]).split('(')[0]), en: plain(n[2]), at: plain(n[3]), name: str(n[1]) })); draw(); } catch {} finally { xnBusy = false; } }
+function xMatch(c, d, items, lodging) { // c: 여행의 도시 {ko, en, q, near} → 이름표 id 또는 ''
+  if (!XN || !c) return ''; const me = [c.ko, c.en, c.q].map(plain).filter(Boolean), one = L => (new Set(L).size === 1 ? L[0] : ''), same = XN.filter(n => me.includes(n.ko) || (n.en && me.includes(n.en))); if (same.length) return one(same.map(n => n.id));
+  const near = (Array.isArray(c.near) ? c.near : []).map(plain), C = XN.filter(n => near.includes(n.ko) || near.includes(n.en) || (n.at && me.includes(n.at))); if (!C.length) return '';
+  const t = plain(d.title), said = C.filter(n => t.includes(n.ko) || (n.en.length > 3 && t.includes(n.en))); if (said.length) return one(said.map(n => n.id));
+  const tails = L => L.flatMap(x => placesOf(x)).map(p => plain(str(p.name).split(',').slice(1).pop())).flatMap(v => C.filter(n => v && (v === n.ko || v === n.en))).map(n => n.id), stay = plain(d.stay), home = stay ? tails(lodging.filter(l => plain(l.name) === stay)) : [];
+  return home.length ? one(home) : one(tails(items));
+}
+function xLink(d, its) { if (!XN) { setTimeout(xNames, 400); return []; } const id = xMatch(CITY[d.city], d, its, list('lodging')), n = id && XN.find(x => x.id === id); return n ? [{ k: 'xl', h: `<button class="xl" data-act="xcity" data-x="${id}" data-day="${esc(d.id)}">${ic('map')}<span><b>${esc(n.name)}</b> 이 도시 둘러보기</span>${ic('rt')}</button>` }] : []; }
+// ---- 내 일정에 담기 ----
+const xTrips = () => tripList().filter(t => docOf(t.id) && (!t.archived || t.id === cur)), xKey = T => T.map(t => t.id + t.name).join('|') + lockSt();
+function xBest(T) { return (T.find(t => t.id === cur) || T.find(t => t.start && t.end >= today()) || T.find(t => !t.start) || T[T.length - 1])?.id || ''; }
+function xAsk(a, to) { // a: {city, cityKo, cityEn, kind, name, orig, note, key}
+  Store.watchRooms(); mineOf()?.ensure(); const stay = a.kind === 'stay';
+  dialog('내 일정에 담기', `<p><strong>${esc(a.name)}</strong> <span class="mut">${esc(a.orig !== a.name ? a.orig + ', ' + a.cityKo : a.cityKo)}</span></p><div id="xtb"></div><div class="f" id="xdf"><label for="xd">날짜</label><select id="xd" disabled></select></div><div class="f" id="xtf"${stay ? ' hidden' : ''}><label for="stime">시각 (선택)</label><input type="text" id="stime" maxlength="40" placeholder="예: 13:00" autocomplete="off"></div><p class="mut" id="xwho"></p><p id="xmsg" role="status"></p><button class="dark-btn" id="xgo" data-act="x-go" disabled>담기</button>`, 'xadd');
+  Object.assign(S, { a, to: to || '' }); xSync();
+}
+function xSync() { // 여행 목록이 바뀌었을 때만 다시 그린다
+  const s = S, T = xTrips(), k = xKey(T); if (s.k === k) { if (s.t === cur && s.wait && canEdit()) xPick(); return; } s.k = k; const v = T.some(t => t.id === s.t) ? s.t : T.some(t => t.id === s.to) ? s.to : xBest(T), lock = lockSt() === 'locked' ? `<button type="button" style="width:100%;margin-top:8px" data-act="x-open">${ic('lock')}나만 보는 여행에 담으려면 잠금 풀기</button>` : '';
+  $('#xtb').innerHTML = T.length ? `<div class="f"><label for="xt">여행</label><select id="xt">${T.map(t => `<option value="${esc(t.id)}" ${t.id === v ? 'selected' : ''}>${esc(t.name)} · ${t.kind === 'mine' ? '나만 보기' : '같이 쓰기'}</option>`).join('')}</select>${lock}</div>` : `<p>${homeLive() || !online() ? '담을 수 있는 여행이 아직 없어요.' : '여행을 불러오고 있어요.'}</p><button type="button" style="width:100%;margin-top:10px" data-act="x-new">${ic('plus')}이 도시로 여행 만들기</button>${lock}`;
+  $('#xdf').hidden = $('#xgo').hidden = !T.length; $('#xtf').hidden = !T.length || s.a.kind === 'stay'; if (!T.length) { s.t = ''; $('#xwho').textContent = $('#xmsg').textContent = ''; return; } if (v !== s.t || !s.D) xPick();
+}
+async function xRead(t) { // 지금 연 여행은 화면에 있는 것, 아니면 한 번만 읽는다. 인터넷이 없으면 이 기기의 사본
+  const C = ['days', 'items', 'lodging', 'meta']; if (t === cur) { if (!canEdit()) throw Object.assign(Error('wait'), { wait: true }); return Object.fromEntries(C.map(c => [c, server[c]])); }
+  const get = off => Promise.all(C.map(c => Store.readCol(c, t, off))); let m; if (navigator.onLine === false) m = await get(true); else try { m = await slowOk(get(false), 9000); } catch (e) { if (e?.code === 'permission-denied') throw e; m = await get(true); } return Object.fromEntries(C.map((c, i) => [c, m[i]]));
+}
+const xRows = m => [...m].map(([id, d]) => ({ ...d, id }));
+async function xPick() {
+  const s = S, t = s.t = $('#xt').value, sel = $('#xd'), go = $('#xgo'); s.D = null; s.wait = false; go.disabled = sel.disabled = true; sel.innerHTML = '<option>불러오는 중</option>'; $('#xmsg').textContent = ''; $('#xwho').textContent = `담으면 ${seeWho(t)}`;
+  let m; try { if (!XN) await xNames(); m = await xRead(t); } catch (e) { if (S !== s || s.t !== t) return; s.wait = !!e.wait; sel.innerHTML = '<option>–</option>'; $('#xmsg').textContent = e.wait ? '이 여행을 불러오고 있어요. 아직 고칠 수 없어요.' : e?.code === 'permission-denied' ? '이 여행에는 담을 권한이 없어요.' : '이 여행을 불러오지 못했어요. 인터넷을 확인해 주세요.'; return; }
+  if (S !== s || s.t !== t) return; const cf = m.meta.get('config')?.cities || {}, L = xRows(m.lodging), I = xRows(m.items).sort(byOrder), D = xRows(m.days).filter(d => !d.off).sort((a, b) => (str(a.date) < str(b.date) ? -1 : str(a.date) > str(b.date) ? 1 : byOrder(a, b)));
+  if (!D.length && navigator.onLine === false && t !== cur) { sel.innerHTML = '<option>–</option>'; $('#xmsg').textContent = '이 여행은 이 기기에 없어요. 인터넷에 연결한 뒤 담아 주세요.'; return; }
+  const own = D.filter(d => Object.hasOwn(cf, d.city) && xMatch(cf[d.city], d, I.filter(i => i.day === d.id), L) === s.a.city), rest = D.filter(d => !own.includes(d)), opt = d => `<option value="${esc(d.id)}">${mmdd(d.date)} ${dateOf(d.date)?.w || ''} · ${esc(d.title)}</option>`, from = t === cur && D.find(d => d.id === X?.day);
+  s.D = D; s.I = I; sel.innerHTML = (own.length ? `<optgroup label="${esc(s.a.cityKo)}에 있는 날">${own.map(opt).join('')}</optgroup>${rest.length ? `<optgroup label="다른 날">${rest.map(opt).join('')}</optgroup>` : ''}` : rest.map(opt).join('')) + '<option value="">날짜 미정</option>';
+  sel.value = (from && (own.includes(from) || !own.length) ? from : own.find(d => d.date === today()) || own[0])?.id || ''; sel.disabled = go.disabled = false; xSay();
+}
+const xBare = v => plain(str(v).replace(/^\s*\[후보\]\s*/, ''));
+function xDup(s, day, I) { const N = [s.a.name, s.a.orig].map(xBare).filter(Boolean), ok = new Set(s.D.map(d => d.id)); return I.find(i => (day ? i.day === day : !ok.has(i.day)) && [xBare(i.title), ...placesOf(i).flatMap(p => [plain(placeLabel(p)), plain(p.name)])].some(v => N.some(n => v === n || (n.length > 2 && v.includes(n))))); }
+function xSay() { // 고른 날에 맞춰 안내를 바꾼다
+  const s = S, day = $('#xd').value, d = s.D?.find(x => x.id === day); if (!s.D) return; const dup = xDup(s, day, s.I), stay = s.a.kind === 'stay', put = stay && d && !str(d.stay).trim(), same = stay && d && xBare(d.stay) === xBare(s.a.name); s.dup = !!dup; s.put = put;
+  $('#xtf').hidden = put; $('#xmsg').textContent = same ? '이미 이 날의 숙소예요.' : dup ? `이미 이 날에 있는 곳이에요: ${str(dup.title) || placeLabel(placesOf(dup)[0])}` : stay ? (put ? '이 날의 숙소 칸이 비어 있어서 거기에 넣어요.' : d ? `이 날의 숙소는 ‘${str(d.stay)}’예요. 그대로 두고 일정으로 담을게요.` : '일정으로 담을게요.') : '';
+  $('#xgo').textContent = dup || same ? '그래도 담기' : put ? '숙소로 넣기' : stay ? '일정으로 담기' : '담기';
+}
+async function xAdd(b) {
+  const s = S, a = s.a, t = s.t, day = $('#xd').value, time = $('#stime').value.trim(), stop = m => { s.busy = false; if (S === s) { $('#xmsg').textContent = m; b.disabled = false; } }; if (s.busy || !s.D) return; s.busy = true; b.disabled = true;
+  if (!docOf(t)) return stop('이 여행은 지워졌거나 잠겼어요. 다른 여행을 골라 주세요.');
+  let m; try { m = await xRead(t); } catch (e) { return stop(e.wait ? '지금은 고칠 수 없어요. 잠시 뒤 다시 눌러 주세요.' : '저장하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'); } if (S !== s) return; // 그사이 바뀐 것이 있는지 한 번 더 본다
+  const d = day ? m.days.get(day) : null, was = s.dup, wasPut = s.put; if (day && (!d || d.off)) return stop('그사이 이 날이 없어졌어요. 날짜를 다시 골라 주세요.');
+  s.I = xRows(m.items).sort(byOrder); s.D = xRows(m.days).filter(x => !x.off); xSay(); if ((s.dup && !was) || wasPut !== s.put) return stop($('#xmsg').textContent);
+  const here = t === cur, w = (p, op, x) => (here ? put(p, op, x) : Store.write(p, op, x, t)), ok = new Set(s.D.map(x => x.id)), when = day ? mmdd(d.date) : '날짜 미정'; let undo;
+  if (s.put) { w('days/' + day, 'update', { stay: a.name }); undo = async () => { let now; try { now = (await xRead(t)).days.get(day); } catch {} if (now && now.stay !== a.name) return toast('그사이 숙소가 바뀌어서 그대로 뒀어요.'); w('days/' + day, 'update', { stay: str(d.stay) }); }; }
+  else { const L = s.I.filter(i => (day ? i.day === day : !ok.has(i.day))), id = newId('n'), x = { ...itemOf({ name: a.orig, area: a.cityEn, note: a.note }, day, orderAt(L, slotFor(L, time))), title: `[후보] ${a.name}` }; if (time) x.time = time; w('items/' + id, 'set', x); undo = () => w('items/' + id, 'delete'); }
+  const name = str(docOf(t)?.name) || '여행'; xDone.set(a.key, `${when}에 ${s.put ? '숙소로 넣음' : '담음'}`); closeSheet(true); XP?.refresh();
+  toast(`‘${name}’ ${when}${s.put ? ' 숙소로 넣었어요.' : day ? ' 일정에 담았어요.' : '으로 담았어요.'}`, '되돌리기', () => { undo(); xDone.delete(a.key); XP?.refresh(); });
+}
+async function xReady(a) { // 잠금을 푼 뒤: 내 여행 목록이 올 때까지 잠깐 기다렸다가 창을 다시 연다
+  for (let i = 0; i < 40 && !mineOf()?.ready?.(); i++) await wait(100); if (!X || S) return; const T = xTrips().filter(t => t.kind === 'mine'); xAsk(a, (T.find(t => t.end >= today()) || T[0])?.id);
+}
 
 // ---------- 순서 · 삭제 ----------
 function siblings(path) {
@@ -1558,7 +1655,8 @@ const ACT = {
   close: () => closeSheet(), more: openMore, reset: () => { if (canEdit() && cur === 'main') openReset(); }, 'reset-go': () => packed && runPack(packed, '처음 일정으로 되돌렸어요.'),
   pdf: openPdf, 'pdf-go': makePdf,
   csv: openCsv, 'csv-go': saveCsv,
-  home: goHome, trip: b => { openTrip(b.dataset.t); go('plan'); }, arc: () => { U.arc = !U.arc; render(); }, tnew: b => openNewTrip(b?.dataset.who || 'mine'), mnew: () => openNewTrip('mine'), tedit: () => { if (canEdit()) openTripForm(); }, tsave: saveTrip, tnext: () => stepNext(), tskip: () => stepNext(true), tback: () => { S.step--; paintStep(); }, bk: () => openBk(),
+  home: () => (X ? xLeave() : goHome()), explore: () => xOpen(''), xcity: b => xOpen(b.dataset.x, b.dataset.day), xretry: () => { XF = null; X && xDraw(); }, 'x-go': xAdd, 'x-open': () => { const a = S.a; needOpen(() => xReady(a)); }, 'x-new': () => { const a = S.a; closeSheet(true); xTrip({ id: a.city, name: a.cityKo }); },
+  trip: b => { openTrip(b.dataset.t); go('plan'); }, arc: () => { U.arc = !U.arc; render(); }, tnew: b => openNewTrip(b?.dataset.who || 'mine'), mnew: () => openNewTrip('mine'), tedit: () => { if (canEdit()) openTripForm(); }, tsave: saveTrip, tnext: () => stepNext(), tskip: () => stepNext(true), tback: () => { S.step--; paintStep(); }, bk: () => openBk(),
   fbadd: () => { if ($$('#fbs .fbox').length >= 20) return; $('#fbs').insertAdjacentHTML('beforeend', flyBox('항공편', {}, 1)); bkHint(whoNow() !== 'mine'); $('#fbs .fbox:last-child input').focus(); }, fbx: b => b.closest('.fbox').remove(), pxadd: b => { if ($$('#pxs .pxf').length >= 20) return; b.insertAdjacentHTML('beforebegin', paxBox({}, '같이 가는 사람', 1)); const x = b.previousElementSibling; paxPaint(x); $('input', x).focus(); }, pxx: b => b.closest('.pxf').remove(),
   ztog: b => { const x = b.closest('.pxf'); x.dataset.open = x.dataset.open === '1' ? '' : '1'; paxPaint(x); }, zpick: b => { const x = b.closest('.pxf'); x.dataset.animal = b.dataset.a; x.dataset.open = x.dataset.by = ''; wipeBirth(x); paxPaint(x); $('.tk-a', x).focus(); },
   me: async () => { if (navigator.onLine === false) return toast('인터넷에 연결된 상태에서 해 주세요.'); await loadMe(); if (me === undefined) return toast('내 정보를 불러오지 못했어요. 잠시 뒤 다시 해 주세요.'); openMe(); }, 'me-go': meGo, 'me-del': meDel, flys: b => openFlys(b.dataset.t), paxs: async b => { await loadMe(); openPax(b.dataset.t); }, fly: b => openFly(b.dataset.t, b.dataset.f), 'fly-edit': b => { if (canBoard(b.dataset.t)) openFlyEdit(b.dataset.t, b.dataset.f); else toast('지금은 고칠 수 없어요. 인터넷을 확인해 주세요.'); }, 'fly-go': flyGo, 'fly-del': flyDel,
@@ -1643,7 +1741,7 @@ const waitSlow = () => { slow = false; clearTimeout(slowT); slowT = setTimeout((
 takeShare(); takeCode(); readHash(); render();
 Store.start({
   state(p, x = {}) {
-    if (p !== 'in' || phase !== 'in') { got.clear(); live.clear(); wasLive = false; tripsLive = tripsGot = false; if (p !== 'in') { trips = new Map(); rooms = new Map(); roomsLive = roomsGot = false; me = undefined; lastMerge = null; ghost = null; probed = ''; for (const c of COLS) server[c] = new Map(); } }
+    if (p !== 'in' || phase !== 'in') { got.clear(); live.clear(); wasLive = false; tripsLive = tripsGot = false; if (p !== 'in') { trips = new Map(); rooms = new Map(); roomsLive = roomsGot = false; me = undefined; lastMerge = null; xDone.clear(); ghost = null; probed = ''; for (const c of COLS) server[c] = new Map(); } }
     phase = p; if (p !== 'rjoin') joinHtml = ''; legacy = !!x.legacy; email = str(x.email); gateMsg = x.bad === 'old' ? OLDLINK : x.bad ? '초대 코드가 맞지 않아요. 링크를 다시 확인해 주세요.' : ''; saveErr = ''; slow = false; clearTimeout(slowT);
     if (p === 'in') waitSlow();
     render(); if (p === 'in') { if (Store.door() && !joining) openJoin(); if (cur === 'main') loadMe(); }

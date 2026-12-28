@@ -182,8 +182,8 @@ function session({ F, fs, uid, email, name = '', on }) {
   });
   // 순서대로 앞에서부터, 문서 PER개까지 한 번에. 서버의 지금 내용을 읽어 그 위에 바꾼 칸만 얹는다
   async function send() {
-    const me = run_, take = [], ids = new Set(); let pics = 0; for (const e of queue) { const more = e.ids.filter(x => !ids.has(x)), pic = e.list.filter(o => o.k === 'f' && o.op !== 'delete').length; if (take.length && (ids.size + more.length > PER || pics + pic > 1)) break; for (const x of more) ids.add(x); pics += pic; take.push(e); }
-    let res = null; await F.runTransaction(fs, async t => {
+    const me = run_, take = [], ids = new Set(); let pics = 0; for (const e of queue) { if (!e.ids) break; /* 방금 고친 것은 이름표가 아직 없다. 다음 차례에 보낸다 */ const more = e.ids.filter(x => !ids.has(x)), pic = e.list.filter(o => o.k === 'f' && o.op !== 'delete').length; if (take.length && (ids.size + more.length > PER || pics + pic > 1)) break; for (const x of more) ids.add(x); pics += pic; take.push(e); }
+    if (!take.length) return null; let res = null; await F.runTransaction(fs, async t => {
       const cur = new Map(), srv = new Map(), bad_ = new Map(), was = new Map([...ids].map(x => [x, seen.get(x)?.iv || ''])), need = [...new Set(take.flatMap(e => e.list.flatMap((o, i) => (o.k === 'd' ? [e.oid[i]] : []))))], [h, ...docs] = await Promise.all([t.get(rootRef), ...need.map(id => t.get(ref('d', id)))]), hd = h.exists() ? readHead(h.data()) : null; if (!hd || hd.kid !== K?.kid) throw err('changed');
       for (const e of take) for (const [i, o] of e.list.entries()) { const id = e.oid[i]; if (o.k !== 'd' || srv.has(id)) continue; const s = docs[need.indexOf(id)]; if (!s.exists()) { srv.set(id, ''); cur.set(id, null); continue; } const x = s.data(), iv = url64(raw(x.iv)); srv.set(id, iv); if (seen.get(id)?.iv === iv && seen.get(id).p === o.path) cur.set(id, known.get(o.path)); else try { cur.set(id, (await open_('d', id, x)).d); } catch { bad_.set(id, 1); } }
       const fail = new Map(), put = new Map(); // 묶음 하나는 통째로 되거나 통째로 안 된다
@@ -214,7 +214,7 @@ function session({ F, fs, uid, email, name = '', on }) {
   async function still() { // 다른 탭이 먼저 보냈으면 건너뛴다
     let L; try { L = await oList(uid); } catch { return true; } const have = new Set(L.map(x => x[0])), out = queue.filter(e => e.key && !have.has(e.key)); if (!out.length) return queue.length > 0; queue = queue.filter(e => !out.includes(e)); for (const e of out) e.ok?.(); on.docs(); return false;
   }
-  async function names(e) { e.oid = []; for (const o of e.list) e.oid.push(await oid(o.path)); e.ids = [...new Set(e.oid)]; }
+  async function names(e) { const L = []; for (const o of e.list) L.push(await oid(o.path)); e.oid = L; e.ids = [...new Set(L)]; } // 두 곳에서 함께 불러도 섞이지 않게 다 만든 뒤 한 번에 넣는다
   // list: [{k, path, op, data, bin}], 최대 PER개. 돌려주는 약속은 서버가 받으면 끝난다
   function save(list) {
     if (!K || dead) return Promise.reject(err('locked')); const me = run_; for (const o of list) if (!isMine(o.path.split('/')[0])) return Promise.reject(err('path')); // 같이 쓰는 여행의 이름은 여기 올 수 없다
