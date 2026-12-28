@@ -2,7 +2,7 @@
 // 모든 글은 먼저 줄로 나눠 높이를 잰 뒤 그린다. 자리가 모자라면 다음 단·다음 쪽으로 흐른다.
 window.TripPDF = (() => {
 const PW = 297, PH = 210, MX = 11, TOP = 27, BOT = 197, PT = 25.4 / 72, GAP = 8, FULL = BOT - TOP;
-const INK = [20, 21, 26], MUT = [74, 76, 84], RULE = [196, 198, 204], YEL = [255, 210, 31];
+const INK = [17, 17, 17], MUT = [77, 77, 77], RULE = [200, 200, 200], YEL = [255, 210, 31];
 let doc, fonts, adv, ras, segm, cvs;
 
 // ---------- 글자 ----------
@@ -132,7 +132,7 @@ function frame(title, sub, rgb, sec) {
 function footers(name) {
   const n = secs.length;
   secs.forEach((s, i) => { doc.setPage(i + 1); doc.setDrawColor(...RULE); doc.setLineWidth(0.2); doc.line(MX, 200, PW - MX, 200);
-    drawLine(lay([{ t: s.sec, s: 10, b: true, c: s.rgb }, { t: '   ' + name, s: 10, c: MUT }], 205)[0], MX, 201.5); drawLine(lay([{ t: `99 RABBITS  ·  ${i + 1} / ${n}`, s: 10, c: MUT }], 60)[0], PW - MX - 60, 201.5, 'r', 60); });
+    drawLine(lay([{ t: s.sec, s: 10, b: true, c: s.rgb }, { t: '   ' + name, s: 10, c: MUT }], 205)[0], MX, 201.5); drawLine(lay([{ t: `ONYVA  ·  ${i + 1} / ${n}`, s: 10, c: MUT }], 60)[0], PW - MX - 60, 201.5, 'r', 60); });
 }
 const rule = (rgb = RULE, lw = 0.15) => (w => (x, y, h) => { doc.setDrawColor(...rgb); doc.setLineWidth(lw); doc.line(x, y + h, x + w, y + h); });
 const tag = s => ({ t: '확인 필요', s, b: true, c: INK, bg: YEL, nb: true });
@@ -218,14 +218,17 @@ async function build(D, opt, say) {
   const C2 = COL2(), W2 = C2[0].w;
 
   // 1. 한눈에 보기
+  // 항공편과 탑승객 표: 적은 것이 있을 때만. 예약번호는 넣지 않는다
+  const bd = []; if (D.board?.flights.length) bd.push([{ title: '항공편', cols: ['편명', '구간', '날짜와 시각'], city: '' }, D.board.flights.map(f => { const x = dateOf(f.date); return { a: f.no || '–', b: [f.from, f.to].filter(Boolean).join(' → ') || '–', c: [x ? `${x.m}/${x.day} ${x.w}` : '', [f.dep, f.arr].filter(Boolean).join('–')].filter(Boolean).join(' ') || '–' }; })]);
+  if (D.board?.pax.length) bd.push([{ title: '탑승객', cols: ['이름', '띠'], city: '' }, D.board.pax.map(p => ({ a: [p.sur, p.given].filter(Boolean).join(' / '), b: p.animal ? ANIMALS[p.animal].ko : '–' }))]);
   { const keys = D.tables.filter(t => t.view === 'plan'), side = 78, tw = PW - MX * 2 - side - GAP;
     const mk = k => { const S = 10.6 * k, H = ['날짜', '도시', '주요 일정', '숙소'], X = [0, 21 * k, 41 * k, tw - 38 * k], W = X.map((x, i) => (X[i + 1] ?? tw) - x);
       const hd = row(H.map((t, i) => ({ x: X[i] + 1.5, w: W[i] - 3, L: lay([{ t, s: 10, b: true, c: MUT }], W[i] - 3) })), { deco: rule(INK, 0.6)(tw) });
       return [{ head: hd, gap: 6, rows: (D.days.length ? D.days : []).map(d => { const c = cityOf(d.city), dt = dateOf(d.date); return row([[{ t: dt ? `${dt.m}/${dt.day} ${dt.w}` : '–', s: S * 1.1, b: true, c: c.rgb }], [{ t: clean(c.ko) || '–', s: S, b: true, c: c.rgb }], [{ t: daySummary(d, by(d)) || '일정 없음', s: S }, ...(d.flag ? [{ t: '  ', s: S }, tag(10)] : [])], [{ t: str(d.stay) || '–', s: S }]].map((r, i) => ({ x: X[i] + (i ? 1.5 : 3.5), w: W[i] - (i ? 3 : 4), L: lay(r, W[i] - (i ? 3 : 4)) })), { pt: 1.55 * k, pb: 1.55 * k, deco: (x, y, h) => { doc.setFillColor(...c.rgb); doc.rect(x, y, 1.6, h, 'F'); rule()(tw)(x, y, h); } }); }) }]; };
     const fr = frame(name, [D.meta.dates, D.meta.people].map(clean).filter(Boolean).join('  ·  '), INK, '한눈에 보기'), col = [{ x: MX, w: tw }];
-    const sb = keys.map(t => tableBlock({ ...t, city: '' }, rowsOf(t), side, 1.05)), fits = sb.reduce((a, b) => a + blockH(b) + 7, 0) <= FULL;
+    const sb = [...bd.map(([t, R]) => tableBlock(t, R, side, 1)), ...keys.map(t => tableBlock({ ...t, city: '' }, rowsOf(t), side, 1.05))], fits = sb.reduce((a, b) => a + blockH(b) + 7, 0) <= FULL;
     let first = true; flow(best(mk, col), c => { fr(c); if (first && fits) { let y = TOP; for (const b of sb) { for (const r of [b.head, ...b.rows]) y += drawRow(r, PW - MX - side, y); y += 7; } } first = false; }, col);
-    if (!fits) flow(keys.map(t => tableBlock({ ...t, city: '' }, rowsOf(t), W2, 1)), frame('꼭 지킬 시각', '', INK, '한눈에 보기'), C2);
+    if (!fits) flow([...bd.map(([t, R]) => tableBlock(t, R, W2, 1)), ...keys.map(t => tableBlock({ ...t, city: '' }, rowsOf(t), W2, 1))], frame(bd.length ? '항공편과 꼭 지킬 시각' : '꼭 지킬 시각', '', INK, '한눈에 보기'), C2);
   }
   // 2. 날짜별 일정: 도시마다 새 쪽, 한 쪽에 두 단
   const groups = []; for (const [i, d] of D.days.entries()) { const c = !cityOf(d.city).q && groups.length ? groups[groups.length - 1].c : d.city, l = groups[groups.length - 1]; l && l.c === c ? l.d.push([d, i]) : groups.push({ c, d: [[d, i]] }); }

@@ -222,3 +222,30 @@ function bestMatch(R, want, city, box) {
   if (!L.length) return null; const top = L.filter(x => x.m === 2), b = top[0] || L[0], far = top.some(x => Math.hypot(x.ll[0] - b.ll[0], (x.ll[1] - b.ll[1]) * Math.cos(b.ll[0] * Math.PI / 180)) > 0.003); // 같은 이름이 300m 넘게 떨어져 또 있으면(체인점) 사람에게 묻는다
   return { ll: b.ll.map(v => +v.toFixed(6)), name: b.name, sure: b.m === 2 && !far && !box.big };
 }
+
+// ---------- 탑승권 ----------
+const LATIN = /^[A-Z][A-Z '-]{0,39}$/; // 여권 철자: 영어 대문자, 빈칸, - '
+const okHttps = raw => { try { const u = new URL(str(raw).trim()); return u.protocol === 'https:' && !u.username && !u.password ? u.href : ''; } catch { return ''; } };
+const FLYKEYS = { no: 12, from: 3, to: 3, date: 10, dep: 5, arr: 5, leg: 4, ref: 40, air: 60, term: 60, seat: 200, bag: 100, memo: 1000, url: 1000 };
+// 적은 칸 → {err} | {d: null(빈칸)} | {d: 저장할 모양}. 날짜만 있으면 빈칸으로 본다
+function cleanFlight(v) {
+  const d = {}; for (const [k, n] of Object.entries(FLYKEYS)) { const t = str(v?.[k]).normalize('NFC').trim().slice(0, n); if (t) d[k] = t; } for (const k of ['no', 'from', 'to']) if (d[k]) d[k] = d[k].toUpperCase().replace(/\s+/g, ' ');
+  if (!Object.keys(d).some(k => k !== 'date' && k !== 'leg')) return { d: null }; for (const k of ['from', 'to']) if (d[k] && !/^[A-Z]{3}$/.test(d[k])) return { err: '공항은 영어 세 글자로 적어 주세요. 예: ICN' };
+  if (d.date && !goodDate(d.date)) return { err: '날짜를 다시 확인해 주세요.' }; for (const k of ['dep', 'arr']) if (d[k] && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d[k])) return { err: '시각을 다시 확인해 주세요. 예: 09:10' };
+  if (d.url) { const u = okHttps(d.url); if (!u) return { err: '예약 페이지는 https:// 로 시작하는 주소만 넣을 수 있어요.' }; d.url = u; } return { d };
+}
+const boardMap = m => Object.entries(m && typeof m === 'object' && !Array.isArray(m) ? m : {}).filter(([k, d]) => /^[\w-]{1,60}$/.test(k) && d && typeof d === 'object' && !Array.isArray(d)).slice(0, 30);
+const flightList = m => boardMap(m).map(([id, d]) => { const o = { id, o: num(d.o) }; for (const k in FLYKEYS) o[k] = str(d[k]).slice(0, FLYKEYS[k]); if (!goodDate(o.date)) o.date = ''; return o; }).sort((a, b) => ((a.date || '9') + a.dep < (b.date || '9') + b.dep ? -1 : (a.date || '9') + a.dep > (b.date || '9') + b.dep ? 1 : a.o - b.o || (a.id < b.id ? -1 : 1)));
+// 둘이 동시에 들어와 같은 띠에 같은 색이 되면, 보여 줄 때 다음 색으로 민다
+function paxList(m) {
+  const L = boardMap(m).map(([id, d]) => ({ id, sur: str(d.sur).slice(0, 40), given: str(d.given).slice(0, 40), animal: Object.hasOwn(ANIMALS, str(d.animal)) ? d.animal : '', colour: Math.max(0, Math.round(num(d.colour))), o: num(d.o) })).filter(p => p.sur || p.given).sort((a, b) => a.o - b.o || (a.id < b.id ? -1 : 1)), used = new Set();
+  for (const p of L) { while (used.has(p.animal + p.colour)) p.colour++; used.add(p.animal + p.colour); } return L;
+}
+
+// ---------- 합치기: 내 여행 → 같이 쓰는 여행. 무엇을 넣을지 정하기만 하고 쓰지는 않는다 ----------
+const deepCanon = v => (Array.isArray(v) ? `[${v.map(deepCanon)}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + deepCanon(v[k]))}}` : JSON.stringify(v));
+// 넣을 칸만 골라 새로 만든다. 사진, 확인 표시, 위치 찾기 기록은 옮기지 않는다
+const some = (d, ks) => { const o = {}; for (const k of ks) if (str(d[k]).trim()) o[k] = str(d[k]); return o; };
+const mergeItem = (i, note, near) => ({ ...some(i, ['title', 'time', 'move', ...(note ? ['note'] : [])]), places: placesOf(i).map(p => ({ name: near(str(p.name), p), ...(p.url && okMapUrl(p.url) ? { url: okMapUrl(p.url) } : {}), ...llOf(p) })) });
+const mergePlace = (s, note) => ({ ...some(s, ['name', 'addr', 'area', 'category', ...(note ? ['note'] : [])]), ...(okMapUrl(s.url) ? { url: okMapUrl(s.url) } : {}), ...llOf(s) });
+const mergeCheck = (c, note) => ({ ...some(c, ['text', ...(note ? ['note'] : [])]), group: GROUPS[c.group] ? c.group : 'ticket', done: false });

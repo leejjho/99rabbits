@@ -11,5 +11,7 @@ window.TRIP_CONFIG = {
     appId: "1:292848565768:web:ad3aaa4b2724d6ba5ddbbd"
   },
   // 2) 선택 사항: Google Maps Embed API 키. 비워 두어도 지도가 나옵니다.
-  mapsEmbedKey: ""
+  mapsEmbedKey: "",
+  // 3) 처음 셋이 쓰는 여행에 새로 들어오는 것을 막아 둡니다. 다시 열려면 false (보안 규칙도 함께 바꿔야 해요)
+  closed: true
 };
