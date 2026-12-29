@@ -776,7 +776,7 @@ function vHome() {
   const sec = (k, title, A, tail) => ({ k, h: `<section class="wrap tsec"><h2>${title}</h2><div class="trips"></div><div class="tl"></div></section>`, kids: { '.trips': A.map(t => tripCard(t)), '.tl': tail } });
   const note = h => [{ k: 'n', h: `<p class="mut">${h}</p>` }], open = lockSt() === 'open' && mineOf().ready();
   const out = [{ k: 'dock', h: `<div class="dock"><button class="dark-btn" data-act="tnew">${ic('plus')}새 여행</button><button data-act="${!CLOSED && Store.invite() ? 'invite' : 'invh'}">친구 초대</button></div>` },
-    { k: 'xp', h: `<section class="wrap xhome"><button data-act="explore">${animalSvg('rabbit', 1)}<span><b>둘러보기</b><small>세계 도시의 볼 것, 음식점, 술집, 숙소</small></span>${ic('rt')}</button></section>` },
+    { k: 'xp', h: `<section class="wrap xhome"><button data-act="explore">${animalSvg('rabbit', 1)}<span><b>둘러보기</b><small>볼 것, 음식점, 술집, 쇼핑, 숙소</small></span>${ic('rt')}</button></section>` },
     sec('shared', '같이 쓰는 여행', sh, sh.length ? [] : note(wait ? '여행을 불러오고 있어요.' : '아직 여행이 없어요. 새 여행에서 ‘같이 쓰기’를 고르면 친구를 초대할 수 있어요.')), sec('mine', '내 여행', my, !open ? [lockPart()] : my.length ? [] : note('아직 여행이 없어요. 새 여행에서 ‘나만 보기’를 고르면 여기에 나와요.'))];
   if (arc.length) out.push({ k: 'arc', h: `<section class="wrap tsec"><button data-act="arc" aria-expanded="${U.arc}">보관함 ${arc.length}</button>${U.arc ? '<div class="trips" style="margin-top:14px"></div>' : ''}</section>`, kids: U.arc ? { '.trips': arc.map(t => tripCard(t)) } : {} });
   if (homeLive()) out.push({ k: 'imp', h: `<section class="wrap tsec"><div class="bar">${prepBtn()}${legacy && mainEmpty ? '<button data-act="trip" data-t="main">받은 데이터 파일 불러오기</button>' : ''}<button data-act="bk">백업으로 새 여행 만들기</button></div></section>` });
